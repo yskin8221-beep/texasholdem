@@ -21,6 +21,16 @@ enum class HandCategory(val rankValue: Int, val korName: String, val engName: St
     }
 }
 
+/**
+ * 트레이너 채점 등급. 제목 문구는 언어별로 AppStrings.gradeLabel()에서 제공한다.
+ * (Desktop 공유 소스에도 포함되도록 이 파일에 둔다.)
+ */
+enum class GradeResult(val title: String) {
+    OPTIMAL("GTO Best!"),
+    MIXED("Mixed Strategy (허용)"),
+    INACCURATE("Blunder (EV 손실)")
+}
+
 object PokerEvaluator {
 
     fun evaluateCards(cards: List<Card>): Int {

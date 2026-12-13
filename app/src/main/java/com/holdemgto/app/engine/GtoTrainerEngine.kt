@@ -1,5 +1,7 @@
 package com.holdemgto.app.engine
 
+import com.holdemgto.app.data.AppLanguage
+import com.holdemgto.app.data.AppStrings
 import com.holdemgto.app.data.GtoPreflopRepository
 import com.holdemgto.app.data.db.PreflopSpotEntity
 import com.holdemgto.app.model.ActionFreq
@@ -10,8 +12,8 @@ import com.holdemgto.app.model.PreflopScenario
 import kotlin.random.Random
 
 enum class TrainerMode(val label: String) {
-    PREFLOP("Preflop (Room DB)"),
-    RIVER_CFR("River (NDK CFR+)")
+    PREFLOP("프리플랍"),
+    RIVER_CFR("리버")
 }
 
 enum class TrainerAction(val label: String) {
@@ -43,12 +45,6 @@ data class TrainerSpot(
     val solveMs: Double = 0.0
 )
 
-enum class GradeResult(val title: String) {
-    OPTIMAL("GTO Best!"),
-    MIXED("Mixed Strategy (허용)"),
-    INACCURATE("Blunder (EV 손실)")
-}
-
 data class TrainerEvaluation(
     val chosen: TrainerAction,
     val chosenFreqPct: Int,
@@ -60,7 +56,12 @@ object GtoTrainerEngine {
 
     private var counter = 1
 
-    fun fromPreflopEntity(entity: PreflopSpotEntity, rng: Random = Random.Default): TrainerSpot {
+    fun fromPreflopEntity(
+        entity: PreflopSpotEntity,
+        rng: Random = Random.Default,
+        language: AppLanguage = AppLanguage.KO
+    ): TrainerSpot {
+        val strings = AppStrings.forLanguage(language)
         val scenario = PreflopScenario.valueOf(entity.scenario)
         val heroPos = Position.valueOf(entity.position)
         val handType = HandType.valueOf(entity.handType)
@@ -71,17 +72,23 @@ object GtoTrainerEngine {
             PreflopScenario.RFI -> Triple(
                 1.5,
                 1.0,
-                "[${entity.stackBb}BB · Room DB] 앞 포지션 모두 폴드.\n${heroPos.shortName}에서 ${entity.handLabel}로 액션하세요."
+                String.format(strings.trainerPromptRfiTemplate, entity.stackBb, heroPos.shortName, entity.handLabel)
             )
             PreflopScenario.VS_RFI -> Triple(
                 4.0,
                 2.5,
-                "[${entity.stackBb}BB · Room DB] ${villainPos?.shortName ?: "EP"} 2.5BB 오픈.\n${heroPos.shortName}에서 ${entity.handLabel}로 어떻게 대응할까요?"
+                String.format(
+                    strings.trainerPromptVsRfiTemplate, entity.stackBb,
+                    villainPos?.shortName ?: "EP", heroPos.shortName, entity.handLabel
+                )
             )
             PreflopScenario.VS_3BET -> Triple(
                 12.5,
                 6.5,
-                "[${entity.stackBb}BB · Room DB] ${heroPos.shortName} 오픈 후 ${villainPos?.shortName ?: "IP"} 9.0BB 3-Bet.\n${entity.handLabel}의 GTO 대응은?"
+                String.format(
+                    strings.trainerPromptVs3betTemplate, entity.stackBb,
+                    heroPos.shortName, villainPos?.shortName ?: "IP", entity.handLabel
+                )
             )
         }
 
@@ -109,11 +116,20 @@ object GtoTrainerEngine {
             canCall = scenario != PreflopScenario.RFI,
             canRaise = true,
             gtoFreq = ActionFreq(entity.raiseFreq, entity.callFreq, entity.foldFreq),
-            explanation = entity.note
+            // DB에 저장된 노트는 한국어 생성본이므로 현재 언어로 재생성한다.
+            explanation = GtoPreflopRepository.localizedNote(
+                scenario, heroPos, villainPos, entity.stackBb, entity.handLabel, handType,
+                ActionFreq(entity.raiseFreq, entity.callFreq, entity.foldFreq), language
+            )
         )
     }
 
-    fun generatePreflopSpot(stackBb: Int = 100, rng: Random = Random.Default): TrainerSpot {
+    fun generatePreflopSpot(
+        stackBb: Int = 100,
+        rng: Random = Random.Default,
+        language: AppLanguage = AppLanguage.KO
+    ): TrainerSpot {
+        val strings = AppStrings.forLanguage(language)
         val scenarios = listOf(PreflopScenario.RFI, PreflopScenario.VS_RFI, PreflopScenario.VS_3BET)
         val scenario = scenarios[rng.nextInt(scenarios.size)]
         val heroPos = when (scenario) {
@@ -122,7 +138,7 @@ object GtoTrainerEngine {
             PreflopScenario.VS_3BET -> listOf(Position.UTG, Position.HJ, Position.CO, Position.BTN).random(rng)
         }
         val villainPos = GtoPreflopRepository.validVillainPositions(scenario, heroPos).randomOrNull(rng)
-        val matrix = GtoPreflopRepository.getMatrix(scenario, heroPos, villainPos, stackBb)
+        val matrix = GtoPreflopRepository.getMatrix(scenario, heroPos, villainPos, stackBb, language)
         val cell = matrix.filter { it.freq.vpip >= 0.05f || it.highRank.value >= 10 }.randomOrNull(rng) ?: matrix.random(rng)
         val cards = sampleConcreteCards(cell.highRank.idx, cell.lowRank.idx, cell.handType, rng)
 
@@ -138,7 +154,10 @@ object GtoTrainerEngine {
             handLabel = cell.label,
             potBb = if (scenario == PreflopScenario.RFI) 1.5 else if (scenario == PreflopScenario.VS_RFI) 4.0 else 12.5,
             toCallBb = if (scenario == PreflopScenario.RFI) 1.0 else if (scenario == PreflopScenario.VS_RFI) 2.5 else 6.5,
-            promptText = "[${stackBb}BB] ${heroPos.shortName} ${scenario.title} · ${cell.label}",
+            promptText = String.format(
+                strings.trainerGenericPromptTemplate, stackBb, heroPos.shortName,
+                strings.scenarioTitle(scenario), cell.label
+            ),
             actionLabels = Triple("Fold", "Call", if (scenario == PreflopScenario.RFI) "Open" else if (scenario == PreflopScenario.VS_RFI) "3-Bet" else "4-Bet"),
             canFold = true,
             canCall = scenario != PreflopScenario.RFI,
@@ -181,10 +200,95 @@ object GtoTrainerEngine {
             potBb = 15.0,
             stackBb = 45.0,
             betFrac = 0.75
+        ),
+        // 브로드웨이 보드 (스트레이트 완성 가능)
+        RiverScenarioTemplate(
+            boardStr = listOf("As", "Kd", "Qc", "Jh", "9s"),
+            oopRangeStr = "AA, KK, QQ, AK, AQ, KQ, AJ, T9s, 87s",
+            ipRangeStr = "JJ, TT, AT, KT, QT, JTs, T9s, A5s",
+            potBb = 20.0,
+            stackBb = 55.0,
+            betFrac = 0.50
+        ),
+        // 페어드 에이스 하이 보드, 팟 사이즈 벳
+        RiverScenarioTemplate(
+            boardStr = listOf("Ac", "Ad", "9s", "7c", "2h"),
+            oopRangeStr = "AA, KK, QQ, AK, A9s, 99, 77, A5s",
+            ipRangeStr = "QQ, JJ, TT, AK, AQs, 99, 88",
+            potBb = 30.0,
+            stackBb = 70.0,
+            betFrac = 1.00
+        ),
+        // 모노톤 플러시 보드
+        RiverScenarioTemplate(
+            boardStr = listOf("Th", "9h", "6h", "3c", "2d"),
+            oopRangeStr = "AhKh, AhQh, KhQh, QQ, JJ, TT, 98s, 76s, A5s",
+            ipRangeStr = "AA, AKs, KQs, QJs, JTs, 87s, 54s, A4s",
+            potBb = 22.0,
+            stackBb = 50.0,
+            betFrac = 0.75
+        ),
+        // 로우 커넥티드 드라이 보드
+        RiverScenarioTemplate(
+            boardStr = listOf("5c", "4d", "3h", "8s", "Kd"),
+            oopRangeStr = "55, 44, 33, 65s, 76s, A5s, K5s, 22",
+            ipRangeStr = "66, 77, 87s, 65s, A4s, K4s, T9s",
+            potBb = 12.0,
+            stackBb = 40.0,
+            betFrac = 0.50
+        ),
+        // 스트레이트 플러시 가능한 보드
+        RiverScenarioTemplate(
+            boardStr = listOf("Qh", "Jh", "Th", "2c", "3d"),
+            oopRangeStr = "AA, KK, QQ, AK, KQ, Ah9h, 98s, 87s",
+            ipRangeStr = "JJ, TT, A5s, K9s, QTs, J9s, 98s, 87s",
+            potBb = 26.0,
+            stackBb = 65.0,
+            betFrac = 0.66
+        ),
+        // 로우 페어드 보드
+        RiverScenarioTemplate(
+            boardStr = listOf("2s", "2d", "7c", "9h", "Kc"),
+            oopRangeStr = "22, 77, 99, AK, K9s, 76s, A5s, QJs",
+            ipRangeStr = "AA, KK, QQ, KQ, KJ, 88, T9s, A4s",
+            potBb = 16.0,
+            stackBb = 45.0,
+            betFrac = 0.50
+        ),
+        // 에이스 하이 드라이 보드
+        RiverScenarioTemplate(
+            boardStr = listOf("Ah", "Qd", "7s", "4c", "2d"),
+            oopRangeStr = "AA, QQ, AK, AQ, A7s, 77, 44, A5s",
+            ipRangeStr = "KK, JJ, AT, KQ, QJs, T9s, 98s, A3s",
+            potBb = 18.0,
+            stackBb = 50.0,
+            betFrac = 0.66
+        ),
+        // 휠 스트레이트 보드
+        RiverScenarioTemplate(
+            boardStr = listOf("5s", "4d", "3h", "Ac", "Kd"),
+            oopRangeStr = "55, 44, 33, A5s, A2s, 76s, K5s, 22",
+            ipRangeStr = "66, 87s, A3s, A4s, K4s, Q5s, T9s",
+            potBb = 14.0,
+            stackBb = 38.0,
+            betFrac = 0.50
+        ),
+        // 웻 커넥티드 보드, 팟 사이즈 벳
+        RiverScenarioTemplate(
+            boardStr = listOf("Jc", "Tc", "9c", "8d", "7s"),
+            oopRangeStr = "QQ, JJ, KQ, KJ, QTs, 87s, T9s, AJs",
+            ipRangeStr = "AA, AK, QT, Q9s, T8s, 98s, A5s, 65s",
+            potBb = 28.0,
+            stackBb = 60.0,
+            betFrac = 1.00
         )
     )
 
-    fun generateRiverCfrSpot(rng: Random = Random.Default): TrainerSpot {
+    fun generateRiverCfrSpot(
+        rng: Random = Random.Default,
+        language: AppLanguage = AppLanguage.KO
+    ): TrainerSpot {
+        val strings = AppStrings.forLanguage(language)
         val tpl = riverTemplates[rng.nextInt(riverTemplates.size)]
         val board = tpl.boardStr.map(Card::parse)
         val boardMask = board.map { it.id }.toSet()
@@ -217,15 +321,19 @@ object GtoTrainerEngine {
                 handLabel = strat.label,
                 potBb = tpl.potBb,
                 toCallBb = 0.0,
-                promptText = "[River CFR+ · OOP 선액션] 보드 ${board.joinToString(" ") { it.display }}\n" +
-                    "Pot ${tpl.potBb}BB / Eff Stack ${tpl.stackBb}BB. ${strat.label}로 Check 또는 Bet(${String.format("%.1f", solved.betSize)}BB)?",
+                promptText = String.format(
+                    strings.trainerRiverOopPromptTemplate,
+                    board.joinToString(" ") { it.display }, tpl.potBb, tpl.stackBb, strat.label, solved.betSize
+                ),
                 actionLabels = Triple("Fold", "Check", "Bet ${String.format("%.0f", tpl.betFrac * 100)}%"),
                 canFold = false,
                 canCall = true,
                 canRaise = true,
                 gtoFreq = freq,
-                explanation = "NDK CFR+ 실시간 계산(${String.format("%.1f", solved.elapsedMs)}ms): " +
-                    "Bet ${freq.raisePct}% / Check ${freq.callPct}% · 예상 EV = ${String.format("%.2f", strat.ev)} BB",
+                explanation = String.format(
+                    strings.trainerRiverOopExplanationTemplate,
+                    solved.elapsedMs, freq.raisePct, freq.callPct, strat.ev
+                ),
                 solvedByNative = solved.usedNative,
                 solveMs = solved.elapsedMs
             )
@@ -248,15 +356,19 @@ object GtoTrainerEngine {
                 handLabel = strat.label,
                 potBb = tpl.potBb + solved.betSize,
                 toCallBb = solved.betSize,
-                promptText = "[River CFR+ · IP vs Bet] 보드 ${board.joinToString(" ") { it.display }}\n" +
-                    "OOP가 ${String.format("%.1f", solved.betSize)}BB 벳했습니다. ${strat.label}로 대응하세요.",
+                promptText = String.format(
+                    strings.trainerRiverIpPromptTemplate,
+                    board.joinToString(" ") { it.display }, solved.betSize, strat.label
+                ),
                 actionLabels = Triple("Fold", "Call", "Raise"),
                 canFold = true,
                 canCall = true,
                 canRaise = true,
                 gtoFreq = freq,
-                explanation = "NDK CFR+ 실시간 계산(${String.format("%.1f", solved.elapsedMs)}ms): " +
-                    "Raise ${freq.raisePct}% / Call ${freq.callPct}% / Fold ${freq.foldPct}% · 예상 EV = ${String.format("%.2f", strat.ev)} BB",
+                explanation = String.format(
+                    strings.trainerRiverIpExplanationTemplate,
+                    solved.elapsedMs, freq.raisePct, freq.callPct, freq.foldPct, strat.ev
+                ),
                 solvedByNative = solved.usedNative,
                 solveMs = solved.elapsedMs
             )

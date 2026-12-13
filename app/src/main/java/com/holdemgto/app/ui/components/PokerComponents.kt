@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.holdemgto.app.data.LocalAppStrings
 import com.holdemgto.app.model.Card
 import com.holdemgto.app.model.Rank
 import com.holdemgto.app.model.Suit
@@ -144,6 +145,7 @@ fun CardPickerDialog(
     onPick: (Card) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = BgCard,
@@ -153,7 +155,7 @@ fun CardPickerDialog(
         text = {
             Column {
                 Text(
-                    text = "52장 중 원하는 카드를 선택하세요 (이미 사용된 카드는 비활성화)",
+                    text = strings.cardPickerDesc,
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
@@ -208,7 +210,7 @@ fun CardPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("닫기", color = AccentEmerald)
+                Text(strings.close, color = AccentEmerald)
             }
         }
     )

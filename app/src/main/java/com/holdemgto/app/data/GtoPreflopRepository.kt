@@ -40,7 +40,8 @@ object GtoPreflopRepository {
         scenario: PreflopScenario,
         hero: Position,
         villain: Position? = null,
-        stackBb: Int = 100
+        stackBb: Int = 100,
+        language: AppLanguage = AppLanguage.KO
     ): List<HandCell> {
         val effectiveVillain = villain ?: getDefaultVillain(scenario, hero)
         val cells = ArrayList<HandCell>(169)
@@ -55,7 +56,7 @@ object GtoPreflopRepository {
                 }
                 val baseFreq = computeFreq(scenario, hero, effectiveVillain, label, high, low, type)
                 val freq = adjustForStack(baseFreq, stackBb, scenario, label, high, low, type)
-                val note = buildNote(scenario, hero, effectiveVillain, stackBb, label, type, freq)
+                val note = buildNote(scenario, hero, effectiveVillain, stackBb, label, type, freq, AppStrings.forLanguage(language))
                 cells.add(HandCell(row, col, label, high, low, type, freq, note))
             }
         }
@@ -423,6 +424,21 @@ object GtoPreflopRepository {
         return ActionFreq.normalized(fourBet, call)
     }
 
+    /**
+     * Room DB에 저장된 셀(노트는 한국어 생성본)이나 임의의 셀에 현재 언어 노트를 다시 붙인다.
+     * 빈도/타입/라벨 등 구조화 정보만으로 노트를 재생성하므로 DB 스키마 변경 없이 현지화된다.
+     */
+    fun localizedNote(
+        scenario: PreflopScenario,
+        hero: Position,
+        villain: Position?,
+        stackBb: Int,
+        label: String,
+        type: HandType,
+        freq: ActionFreq,
+        language: AppLanguage
+    ): String = buildNote(scenario, hero, villain, stackBb, label, type, freq, AppStrings.forLanguage(language))
+
     private fun buildNote(
         scenario: PreflopScenario,
         hero: Position,
@@ -430,35 +446,35 @@ object GtoPreflopRepository {
         stackBb: Int,
         label: String,
         type: HandType,
-        freq: ActionFreq
+        freq: ActionFreq,
+        strings: AppStrings
     ): String {
         if (freq.vpip < 0.01f) {
-            return "[${stackBb}BB] ${hero.shortName} 포지션의 ${scenario.title} 상황에서는 에퀴티 및 포지션 불리함으로 인해 순수 폴드(100%)합니다."
+            return String.format(strings.noteFoldOnlyTemplate, stackBb, hero.shortName, strings.scenarioTitle(scenario))
         }
         val actionText = when (freq.dominantAction) {
-            com.holdemgto.app.model.DominantAction.RAISE -> "공격적 레이즈/벳 중심"
-            com.holdemgto.app.model.DominantAction.CALL -> "콜 중심 방어"
-            com.holdemgto.app.model.DominantAction.MIXED -> "레이즈와 콜(또는 폴드) 혼합 빈도"
-            com.holdemgto.app.model.DominantAction.FOLD -> "폴드 중심"
+            com.holdemgto.app.model.DominantAction.RAISE -> strings.noteActionRaise
+            com.holdemgto.app.model.DominantAction.CALL -> strings.noteActionCall
+            com.holdemgto.app.model.DominantAction.MIXED -> strings.noteActionMixed
+            com.holdemgto.app.model.DominantAction.FOLD -> strings.noteActionFold
         }
         val stackHint = when {
-            stackBb <= 25 -> "25BB 숏스택에서는 임플라이드 오즈가 감소하고 폴드 에퀴티/올인 가치가 중요해집니다."
-            stackBb <= 50 -> "50BB 미드스택에서는 3-Bet/4-Bet 잼 압박과 블로커 효과가 커집니다."
+            stackBb <= 25 -> strings.noteStackShort
+            stackBb <= 50 -> strings.noteStackMid
             else -> ""
         }
         val typeHint = when {
-            label in setOf("AA", "KK", "QQ", "AKs", "AKo") ->
-                "프리미엄 밸류 핸드로 모든 스팟에서 높은 EV를 창출합니다."
-            label in setOf("A5s", "A4s", "A3s", "A2s") ->
-                "에이스 블로커와 넛 플러시/휠 스트레이트 백도어 포텐셜로 3-Bet/4-Bet 블러프 후보로 활용됩니다."
-            type == HandType.PAIR ->
-                "셋 마이닝 및 보드 커버리지 확보에 유리하며 포지션에 따라 빈도를 조절합니다."
-            type == HandType.SUITED ->
-                "수딧 핸드는 플러시 및 스트레이트 플레이어빌리티가 높아 플랍 이후 에퀴티 실현율이 우수합니다."
-            else ->
-                "오프수딧 핸드는 탑페어 키커 승부 위주이므로 포지션과 상대 레인지에 민감하게 대응합니다."
+            label in setOf("AA", "KK", "QQ", "AKs", "AKo") -> strings.notePremium
+            label in setOf("A5s", "A4s", "A3s", "A2s") -> strings.noteWheelBluff
+            type == HandType.PAIR -> strings.notePairSetMining
+            type == HandType.SUITED -> strings.noteSuitedPlayability
+            else -> strings.noteOffsuitTopPair
         }
         val vsText = villain?.let { " vs ${it.shortName}" } ?: ""
-        return "[${stackBb}BB · ${hero.shortName}$vsText] $label: $actionText (Raise ${freq.raisePct}% / Call ${freq.callPct}% / Fold ${freq.foldPct}%). $typeHint $stackHint".trim()
+        return String.format(
+            strings.noteTemplate,
+            stackBb, "${hero.shortName}$vsText", label, actionText,
+            freq.raisePct, freq.callPct, freq.foldPct, typeHint, stackHint
+        ).trim()
     }
 }

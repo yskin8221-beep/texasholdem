@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "HoldemGTO"
 include(":app")
+include(":desktopApp")

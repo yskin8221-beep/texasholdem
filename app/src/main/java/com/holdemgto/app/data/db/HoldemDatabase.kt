@@ -35,14 +35,27 @@ abstract class HoldemDatabase : RoomDatabase() {
             }
         }
 
+        // 프로세스 수명 동안 시딩 완료를 캐시해 매트릭스 로드/연습 스팟 로드마다
+        // COUNT 쿼리를 다시 날리지 않는다. 캐시된 카운트는 시딩 완료 시점 값이다.
+        @Volatile
+        private var seededCount: Int = -1
+
         suspend fun ensureSeeded(db: HoldemDatabase): Int {
+            seededCount.takeIf { it >= EXPECTED_SPOT_COUNT }?.let { return it }
             val dao = db.preflopSpotDao()
             val current = dao.countAll()
-            if (current >= EXPECTED_SPOT_COUNT) return current
+            if (current >= EXPECTED_SPOT_COUNT) {
+                seededCount = current
+                return current
+            }
 
             return seedMutex.withLock {
+                seededCount.takeIf { it >= EXPECTED_SPOT_COUNT }?.let { return@withLock it }
                 val recheck = dao.countAll()
-                if (recheck >= EXPECTED_SPOT_COUNT) return@withLock recheck
+                if (recheck >= EXPECTED_SPOT_COUNT) {
+                    seededCount = recheck
+                    return@withLock recheck
+                }
 
                 val allSpots = ArrayList<PreflopSpotEntity>(EXPECTED_SPOT_COUNT)
                 for (stack in GtoPreflopRepository.SUPPORTED_STACKS) {
@@ -73,7 +86,7 @@ abstract class HoldemDatabase : RoomDatabase() {
                     }
                 }
                 dao.insertAll(allSpots)
-                dao.countAll()
+                dao.countAll().also { seededCount = it }
             }
         }
     }

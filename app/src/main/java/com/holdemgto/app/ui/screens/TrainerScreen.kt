@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +50,7 @@ import com.holdemgto.app.model.Position
 import com.holdemgto.app.ui.TrainerUiState
 import com.holdemgto.app.ui.components.PlayingCardView
 import com.holdemgto.app.ui.components.SegmentedFrequencyBar
+import com.holdemgto.app.data.LocalAppStrings
 import com.holdemgto.app.ui.theme.AccentEmerald
 import com.holdemgto.app.ui.theme.AccentGold
 import com.holdemgto.app.ui.theme.ActionCall
@@ -70,9 +72,12 @@ fun TrainerScreen(
     onAction: (TrainerAction) -> Unit,
     onNextSpot: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val spot = state.currentSpot
     val passed = state.optimalCount + state.mixedCount
     val accuracy = if (state.totalPlayed > 0) (passed * 100.0 / state.totalPlayed) else 0.0
+    // 테이블 그라데이션을 컴포지션마다 새로 만들지 않는다.
+    val tableBrush = remember { Brush.radialGradient(listOf(Color(0xFF14532D), Color(0xFF0A2E1A))) }
 
     Column(
         modifier = Modifier
@@ -89,16 +94,16 @@ fun TrainerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("실전 연습 (Play vs GTO)", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(strings.trainerTitle, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "정답 ${state.optimalCount} · 혼합 ${state.mixedCount} / 총 ${state.totalPlayed}문제",
+                    text = String.format(strings.trainerScoreTemplate, state.optimalCount, state.mixedCount, state.totalPlayed),
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatChip("정확도", "${String.format("%.0f", accuracy)}%", AccentEmerald)
-                StatChip("연속", "${state.currentStreak}", AccentGold)
+                StatChip(strings.accuracyLabel, "${String.format("%.0f", accuracy)}%", AccentEmerald)
+                StatChip(strings.streakLabel, "${state.currentStreak}", AccentGold)
             }
         }
 
@@ -112,7 +117,13 @@ fun TrainerScreen(
                 FilterChip(
                     selected = selected,
                     onClick = { onSelectMode(m) },
-                    label = { Text(m.label, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    label = {
+                        Text(
+                            text = if (m == TrainerMode.PREFLOP) strings.trainerModePreflop else strings.trainerModeRiver,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = if (m == TrainerMode.RIVER_CFR) ActionCheck.copy(alpha = 0.24f) else AccentEmerald.copy(alpha = 0.24f),
@@ -133,7 +144,7 @@ fun TrainerScreen(
                     FilterChip(
                         selected = state.stackBb == st,
                         onClick = { onSelectStack(st) },
-                        label = { Text("${st}BB 스택", fontSize = 11.sp) },
+                        label = { Text(String.format(strings.stackChipTemplate, st), fontSize = 11.sp) },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = AccentGold.copy(alpha = 0.2f),
@@ -171,7 +182,7 @@ fun TrainerScreen(
                     .fillMaxWidth(0.80f)
                     .height(132.dp)
                     .clip(RoundedCornerShape(66.dp))
-                    .background(Brush.radialGradient(listOf(Color(0xFF14532D), Color(0xFF0A2E1A))))
+                    .background(tableBrush)
                     .border(2.5.dp, BorderSubtle, RoundedCornerShape(66.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -190,7 +201,7 @@ fun TrainerScreen(
                         }
                     } else {
                         Text(
-                            text = spot.scenario.title,
+                            text = strings.scenarioTitle(spot.scenario),
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -284,8 +295,8 @@ fun TrainerScreen(
                             tint = gradeColor
                         )
                         Column {
-                            Text(eval.grade.title, color = gradeColor, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("내 선택: ${eval.chosen.label} (GTO 빈도 ${eval.chosenFreqPct}%)", color = TextSecondary, fontSize = 12.sp)
+                            Text(strings.gradeLabel(eval.grade), color = gradeColor, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(String.format(strings.myChoiceTemplate, eval.chosen.label, eval.chosenFreqPct), color = TextSecondary, fontSize = 12.sp)
                         }
                     }
 
@@ -312,7 +323,7 @@ fun TrainerScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = Color(0xFF052E16))
                     ) {
-                        Text("다음 핸드 풀기", fontWeight = FontWeight.Bold)
+                        Text(strings.nextSpotButton, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                     }

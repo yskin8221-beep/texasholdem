@@ -22,8 +22,8 @@ android {
         applicationId = "io.holdemgto.solver"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 4
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -55,6 +55,13 @@ android {
     }
 
     buildTypes {
+        // 데스크탑 QA용 디버그 빌드: 난독화 없이 디버깅/프로파일링 가능하게 고정한다.
+        // PC에서 Android Studio 디버거 또는 adb로 바로 붙여 검증할 수 있다.
+        debug {
+            isMinifyEnabled = false
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -103,7 +110,8 @@ android {
     }
 
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.15"
+        // Kotlin 1.9.24에 맞는 Compose 컴파일러 버전 (Desktop 모듈과 통일)
+        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     packaging {

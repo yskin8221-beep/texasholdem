@@ -1,5 +1,6 @@
 package com.holdemgto.app.engine
 
+import com.holdemgto.app.data.AppStrings
 import com.holdemgto.app.model.Card
 import com.holdemgto.app.model.Rank
 import kotlin.math.roundToInt
@@ -34,7 +35,7 @@ data class PostflopAdvice(
 
 object PostflopGtoAdvisor {
 
-    fun analyzeBoard(board: List<Card>): BoardTexture {
+    fun analyzeBoard(board: List<Card>, strings: AppStrings = AppStrings.KOREAN): BoardTexture {
         require(board.size >= 3) { "보드는 최소 3장(플랍)이어야 합니다." }
         val suitCounts = board.groupingBy { it.suit }.eachCount()
         val maxSuit = suitCounts.values.maxOrNull() ?: 1
@@ -42,14 +43,14 @@ object PostflopGtoAdvisor {
         val isTwoTone = !isMonotone && maxSuit >= 2
 
         val suitLabel = when {
-            isMonotone -> "모노톤 (플러시 보드)"
-            isTwoTone -> "투톤 (플러시 드로우 가능)"
-            else -> "레인보우"
+            isMonotone -> strings.suitMonotone
+            isTwoTone -> strings.suitTwoTone
+            else -> strings.suitRainbow
         }
 
         val rankCounts = board.groupingBy { it.rank }.eachCount()
         val isPaired = rankCounts.values.any { it >= 2 }
-        val pairedLabel = if (isPaired) "페어드 보드" else "언페어드"
+        val pairedLabel = if (isPaired) strings.pairedBoard else strings.unpairedBoard
 
         val sortedRanks = board.map { it.rank.value }.distinct().sorted()
         var closeGaps = 0
@@ -59,9 +60,9 @@ object PostflopGtoAdvisor {
         val isConnected = closeGaps >= 2
 
         val wetnessLabel = when {
-            isMonotone || (isTwoTone && isConnected) -> "웨트 (Wet / 다이내믹)"
-            isConnected || isTwoTone -> "세미 웨트 (Medium)"
-            else -> "드라이 (Dry / 스태틱)"
+            isMonotone || (isTwoTone && isConnected) -> strings.textureWet
+            isConnected || isTwoTone -> strings.textureSemiWet
+            else -> strings.textureDry
         }
 
         return BoardTexture(
@@ -76,39 +77,68 @@ object PostflopGtoAdvisor {
         )
     }
 
+    /** 메이드 핸드 분류. 표시 문구가 아닌 구조화된 종류로 분기해 언어와 무관하게 판정이 유지된다. */
+    private enum class MadeKind {
+        STRONG_CATEGORY, SET_TRIPS, TWO_PAIR_MADE, OVERPAIR,
+        TOP_PAIR_STRONG, TOP_PAIR_WEAK, MIDDLE_UNDER, ACE_HIGH, HIGH_CARD
+    }
+
+    private enum class DrawKind { NONE, FLUSH, COMBO, OESD, GUTSHOT }
+
+    private data class DrawDetection(val kind: DrawKind, val label: String?)
+
     fun advise(
         hero: Pair<Card, Card>,
         board: List<Card>,
         spot: PostflopSpot,
-        equityPct: Double
+        equityPct: Double,
+        strings: AppStrings = AppStrings.KOREAN
     ): PostflopAdvice {
-        val texture = analyzeBoard(board)
+        val texture = analyzeBoard(board, strings)
         val combined = listOf(hero.first, hero.second) + board
         val score = PokerEvaluator.evaluateCards(combined)
         val cat = HandCategory.fromScore(score)
         val boardHigh = texture.highCardRank.value
 
-        val madeLabel = when (cat) {
+        val madeKind = when (cat) {
             HandCategory.STRAIGHT_FLUSH, HandCategory.FOUR_OF_A_KIND, HandCategory.FULL_HOUSE,
-            HandCategory.FLUSH, HandCategory.STRAIGHT -> cat.korName
-            HandCategory.THREE_OF_A_KIND -> "셋 / 트립스"
-            HandCategory.TWO_PAIR -> "투 페어"
+            HandCategory.FLUSH, HandCategory.STRAIGHT -> MadeKind.STRONG_CATEGORY
+            HandCategory.THREE_OF_A_KIND -> MadeKind.SET_TRIPS
+            HandCategory.TWO_PAIR -> MadeKind.TWO_PAIR_MADE
             HandCategory.ONE_PAIR -> {
                 val h1 = hero.first.rank.value
                 val h2 = hero.second.rank.value
                 when {
-                    h1 == h2 && h1 > boardHigh -> "오버페어 (${hero.first.rank.symbol}${hero.second.rank.symbol})"
+                    h1 == h2 && h1 > boardHigh -> MadeKind.OVERPAIR
                     h1 == boardHigh || h2 == boardHigh -> {
                         val kicker = if (h1 == boardHigh) h2 else h1
-                        if (kicker >= 11) "탑 페어 (강한 키커)" else "탑 페어 (약한 키커)"
+                        if (kicker >= 11) MadeKind.TOP_PAIR_STRONG else MadeKind.TOP_PAIR_WEAK
                     }
-                    else -> "미들/언더 페어"
+                    else -> MadeKind.MIDDLE_UNDER
                 }
             }
-            HandCategory.HIGH_CARD -> if (hero.first.rank == Rank.ACE || hero.second.rank == Rank.ACE) "A-하이" else "하이 카드 (에어)"
+            HandCategory.HIGH_CARD ->
+                if (hero.first.rank == Rank.ACE || hero.second.rank == Rank.ACE) MadeKind.ACE_HIGH else MadeKind.HIGH_CARD
         }
 
-        val drawLabel = detectDraw(hero, board, cat)
+        val madeLabel = when (madeKind) {
+            MadeKind.STRONG_CATEGORY -> strings.handCategoryLabel(cat)
+            MadeKind.SET_TRIPS -> strings.madeSetTrips
+            MadeKind.TWO_PAIR_MADE -> strings.madeTwoPair
+            MadeKind.OVERPAIR -> String.format(
+                strings.madeOverpairTemplate,
+                "${hero.first.rank.symbol}${hero.second.rank.symbol}"
+            )
+            MadeKind.TOP_PAIR_STRONG -> strings.madeTopPairStrong
+            MadeKind.TOP_PAIR_WEAK -> strings.madeTopPairWeak
+            MadeKind.MIDDLE_UNDER -> strings.madeMiddleUnderPair
+            MadeKind.ACE_HIGH -> strings.madeAceHigh
+            MadeKind.HIGH_CARD -> strings.madeHighCardAir
+        }
+
+        val draw = detectDraw(hero, board, cat, strings)
+        val drawLabel = draw.label
+        val drawSuffix = drawLabel?.let { " + $it" } ?: ""
 
         return when (spot) {
             PostflopSpot.IP_CBET, PostflopSpot.OOP_CBET -> {
@@ -117,9 +147,9 @@ object PostflopGtoAdvisor {
                 var bet75 = 0
                 var check = 0
 
-                val strongMade = cat.rankValue >= HandCategory.TWO_PAIR.rankValue || madeLabel.startsWith("오버페어")
-                val topPairGood = madeLabel.contains("탑 페어 (강한")
-                val hasStrongDraw = drawLabel?.contains("플러시") == true || drawLabel?.contains("양차") == true
+                val strongMade = cat.rankValue >= HandCategory.TWO_PAIR.rankValue || madeKind == MadeKind.OVERPAIR
+                val topPairGood = madeKind == MadeKind.TOP_PAIR_STRONG
+                val hasStrongDraw = draw.kind == DrawKind.FLUSH || draw.kind == DrawKind.COMBO || draw.kind == DrawKind.OESD
 
                 when {
                     strongMade -> {
@@ -167,17 +197,13 @@ object PostflopGtoAdvisor {
                     }
                 }
 
-                val rationale = buildString {
-                    append(if (isIp) "IP 포지션에서 " else "OOP 포지션으로 보수적으로 ")
-                    append("${texture.wetnessLabel} / ${texture.suitLabel} 보드에 진입했습니다. ")
-                    append("현재 핸드($madeLabel${drawLabel?.let { " + $it" } ?: ""}) 기준 추정 에퀴티는 ${String.format("%.1f", equityPct)}%이며, ")
-                    if (bet33 >= bet75 && bet33 >= check) {
-                        append("레인지 어드밴티지를 살려 소액 33% C-Bet 빈도를 높게 가져가는 것이 GTO에 부합합니다.")
-                    } else if (bet75 > bet33 && bet75 >= check) {
-                        append("드로우 프로텍션 및 폴라라이즈드 밸류 추출을 위해 75% 빅 사이징 벳을 권장합니다.")
-                    } else {
-                        append("쇼다운 밸류 보존 또는 낮은 에퀴티 실현율로 인해 체크 빈도를 높여 팟을 컨트롤합니다.")
-                    }
+                val rationale = String.format(
+                    if (isIp) strings.advisorCbetIpTemplate else strings.advisorCbetOopTemplate,
+                    texture.wetnessLabel, texture.suitLabel, madeLabel, drawSuffix, equityPct
+                ) + when {
+                    bet33 >= bet75 && bet33 >= check -> strings.advisorCbetRecSmall
+                    bet75 > bet33 && bet75 >= check -> strings.advisorCbetRecBig
+                    else -> strings.advisorCbetRecCheck
                 }
 
                 PostflopAdvice(
@@ -196,8 +222,8 @@ object PostflopGtoAdvisor {
                 val mdf = ((1.0 / (1.0 + betFrac)) * 100.0).roundToInt()
                 val potOdds = ((betFrac / (1.0 + 2.0 * betFrac)) * 100.0).roundToInt()
 
-                val strongMade = cat.rankValue >= HandCategory.TWO_PAIR.rankValue || madeLabel.startsWith("오버페어")
-                val hasDraw = drawLabel != null
+                val strongMade = cat.rankValue >= HandCategory.TWO_PAIR.rankValue || madeKind == MadeKind.OVERPAIR
+                val hasDraw = draw.kind != DrawKind.NONE
 
                 var raise = 0
                 var call = 0
@@ -211,7 +237,7 @@ object PostflopGtoAdvisor {
                         call = 90 - raise
                     }
                     equityPct >= potOdds -> {
-                        raise = if (hasDraw && drawLabel!!.contains("플러시")) 15 else 0
+                        raise = if (draw.kind == DrawKind.FLUSH || draw.kind == DrawKind.COMBO) 15 else 0
                         call = (75 - raise).coerceAtLeast(0)
                     }
                     hasDraw -> {
@@ -225,11 +251,14 @@ object PostflopGtoAdvisor {
                 }
                 val fold = (100 - raise - call).coerceAtLeast(0)
 
-                val rationale = "상대의 ${(betFrac * 100).toInt()}% 벳에 대한 MDF(최소 방어 빈도)는 $mdf%, 필요 팟 오즈는 $potOdds%입니다. " +
-                    "현재 에퀴티 ${String.format("%.1f", equityPct)}%와 핸드($madeLabel${drawLabel?.let { " + $it" } ?: ""}) 기준으로 " +
-                    if (fold >= 50) "팟 오즈 대비 에퀴티가 부족하여 폴드 위주 방어가 권장됩니다."
-                    else if (raise >= 30) "밸류 또는 세미블러프 레이즈 믹스를 적극 활용하세요."
-                    else "충분한 에퀴티 및 임플라이드 오즈로 콜 방어가 정석입니다."
+                val rationale = String.format(
+                    strings.advisorFacingTemplate,
+                    (betFrac * 100).toInt(), mdf, potOdds, equityPct, madeLabel, drawSuffix
+                ) + when {
+                    fold >= 50 -> strings.advisorFacingRecFold
+                    raise >= 30 -> strings.advisorFacingRecRaise
+                    else -> strings.advisorFacingRecCall
+                }
 
                 PostflopAdvice(
                     texture = texture,
@@ -244,8 +273,13 @@ object PostflopGtoAdvisor {
         }
     }
 
-    private fun detectDraw(hero: Pair<Card, Card>, board: List<Card>, cat: HandCategory): String? {
-        if (cat.rankValue >= HandCategory.FLUSH.rankValue) return null
+    private fun detectDraw(
+        hero: Pair<Card, Card>,
+        board: List<Card>,
+        cat: HandCategory,
+        strings: AppStrings
+    ): DrawDetection {
+        if (cat.rankValue >= HandCategory.FLUSH.rankValue) return DrawDetection(DrawKind.NONE, null)
         val all = listOf(hero.first, hero.second) + board
         val flushDraw = cat.rankValue < HandCategory.FLUSH.rankValue &&
             all.groupingBy { it.suit }.eachCount().values.any { it == 4 }
@@ -270,17 +304,19 @@ object PostflopGtoAdvisor {
             }
         }
 
-        val straightDraw = when {
+        val straightDraw: DrawDetection? = when {
             cat.rankValue >= HandCategory.STRAIGHT.rankValue -> null
-            consecutive4 -> "양차 스트레이트 드로우 (OESD)"
-            maxWindowCount == 4 -> "것샷 스트레이트 드로우"
+            consecutive4 -> DrawDetection(DrawKind.OESD, strings.drawOesd)
+            maxWindowCount == 4 -> DrawDetection(DrawKind.GUTSHOT, strings.drawGutshot)
             else -> null
         }
 
         return when {
-            flushDraw && straightDraw != null -> "콤보 드로우 (플러시 + $straightDraw)"
-            flushDraw -> "플러시 드로우 (9 아우츠)"
-            else -> straightDraw
+            flushDraw && straightDraw != null ->
+                DrawDetection(DrawKind.COMBO, String.format(strings.drawComboTemplate, straightDraw.label))
+            flushDraw -> DrawDetection(DrawKind.FLUSH, strings.drawFlush)
+            straightDraw != null -> straightDraw
+            else -> DrawDetection(DrawKind.NONE, null)
         }
     }
 }

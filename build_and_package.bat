@@ -2,7 +2,7 @@
 chcp 65001 > nul
 title Holdem GTO - Play Store AAB & APK 빌드
 echo ===================================================
-echo   Holdem GTO - Play Store AAB 및 APK 빌드
+echo   Holdem GTO v2.1.0 - Play Store AAB 및 APK 빌드
 echo ===================================================
 echo.
 
@@ -35,11 +35,13 @@ if errorlevel 1 (
 echo [3/4] 배포 파일 복사 중...
 if not exist "D:\HoldemGTO\dist" mkdir "D:\HoldemGTO\dist"
 if not exist "D:\HoldemGTO\playstore" mkdir "D:\HoldemGTO\playstore"
-copy /Y "app\build\outputs\apk\release\app-release.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.0.0-release.apk" > nul
-copy /Y "app\build\outputs\apk\debug\app-debug.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.0.0-debug.apk" > nul
-copy /Y "app\build\outputs\bundle\release\app-release.aab" "D:\HoldemGTO\playstore\HoldemGTO-v2.0.0-playstore.aab" > nul
+del /Q "D:\HoldemGTO\dist\*.apk" 2>nul
+del /Q "D:\HoldemGTO\playstore\*.aab" 2>nul
+copy /Y "app\build\outputs\apk\release\app-release.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.1.0-release.apk" > nul
+copy /Y "app\build\outputs\apk\debug\app-debug.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.1.0-debug.apk" > nul
+copy /Y "app\build\outputs\bundle\release\app-release.aab" "D:\HoldemGTO\playstore\HoldemGTO-v2.1.0-playstore.aab" > nul
 
 echo [4/4] 완료!
-dir "D:\HoldemGTO\playstore\HoldemGTO-v2.0.0-playstore.aab"
+dir "D:\HoldemGTO\playstore\HoldemGTO-v2.1.0-playstore.aab"
 dir "D:\HoldemGTO\dist\*.apk"
 pause

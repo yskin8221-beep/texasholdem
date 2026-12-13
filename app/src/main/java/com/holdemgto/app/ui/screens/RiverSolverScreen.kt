@@ -8,13 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -32,6 +33,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +45,7 @@ import com.holdemgto.app.ui.BoardPickerTarget
 import com.holdemgto.app.ui.RiverSolverUiState
 import com.holdemgto.app.ui.components.PlayingCardView
 import com.holdemgto.app.ui.components.SegmentedFrequencyBar
+import com.holdemgto.app.data.LocalAppStrings
 import com.holdemgto.app.ui.theme.AccentEmerald
 import com.holdemgto.app.ui.theme.AccentGold
 import com.holdemgto.app.ui.theme.ActionCall
@@ -69,18 +72,31 @@ fun RiverSolverScreen(
     onPlayerViewChange: (Boolean) -> Unit,
     onRunSolver: () -> Unit
 ) {
-    Column(
+    val strings = LocalAppStrings.current
+    // 전략 목록 정렬은 결과 객체가 바뀔 때만 수행한다 (입력 리컴포지션마다 정렬하지 않음).
+    val sortedOopStrategies = remember(state.solverOutput) {
+        state.solverOutput?.oopStrategies?.sortedByDescending { it.ev }?.take(30).orEmpty()
+    }
+    val sortedIpStrategies = remember(state.solverOutput) {
+        state.solverOutput?.ipStrategies?.sortedByDescending { it.ev }?.take(30).orEmpty()
+    }
+    // LazyColumn: 결과 전략 카드 최대 30장을 화면에 보일 때만 합성해 스크롤을 가볍게 한다.
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(BgDeep)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(BgDeep),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("리버 CFR+ 솔버 (NDK C++17)", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("벡터화 Counterfactual Regret Minimization+ · 콤보별 GTO 빈도 및 EV", color = TextSecondary, fontSize = 11.sp)
+        item("riverTitle") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(strings.riverTitle, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(strings.riverSubtitle, color = TextSecondary, fontSize = 11.sp)
+            }
+        }
 
         // Board 5 Cards
+        item("riverBoard") {
         Card(
             colors = CardDefaults.cardColors(containerColor = BgCard),
             border = BorderStroke(1.dp, BorderSubtle),
@@ -92,7 +108,7 @@ fun RiverSolverScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("리버 보드 5장", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.riverBoardTitle, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     IconButton(onClick = onRandomBoard) {
                         Icon(Icons.Rounded.Casino, contentDescription = "Randomize", tint = AccentGold)
                     }
@@ -117,8 +133,10 @@ fun RiverSolverScreen(
                 }
             }
         }
+        }
 
         // Ranges + Pot & Stack
+        item("riverInputs") {
         Card(
             colors = CardDefaults.cardColors(containerColor = BgCard),
             border = BorderStroke(1.dp, BorderSubtle),
@@ -130,7 +148,7 @@ fun RiverSolverScreen(
                     onValueChange = onOopRangeChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("OOP 레인지 (선액션)", fontSize = 12.sp, color = AccentEmerald) },
+                    label = { Text(strings.riverOopRangeLabel, fontSize = 12.sp, color = AccentEmerald) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = BgElevated,
                         unfocusedContainerColor = BgElevated,
@@ -145,7 +163,7 @@ fun RiverSolverScreen(
                     onValueChange = onIpRangeChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("IP 레인지 (후액션)", fontSize = 12.sp, color = AccentGold) },
+                    label = { Text(strings.riverIpRangeLabel, fontSize = 12.sp, color = AccentGold) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = BgElevated,
                         unfocusedContainerColor = BgElevated,
@@ -192,7 +210,11 @@ fun RiverSolverScreen(
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0.50 to "벳 50%", 0.75 to "벳 75%", 1.00 to "벳 100%").forEach { (frac, label) ->
+                    listOf(
+                        0.50 to String.format(strings.riverBetTemplate, 50),
+                        0.75 to String.format(strings.riverBetTemplate, 75),
+                        1.00 to String.format(strings.riverBetTemplate, 100)
+                    ).forEach { (frac, label) ->
                         FilterChip(
                             selected = state.betFrac == frac,
                             onClick = { onBetFracSelect(frac) },
@@ -208,7 +230,9 @@ fun RiverSolverScreen(
                 }
             }
         }
+        }
 
+        item("riverRun") {
         Button(
             onClick = onRunSolver,
             enabled = !state.isSolving,
@@ -219,19 +243,23 @@ fun RiverSolverScreen(
             if (state.isSolving) {
                 CircularProgressIndicator(strokeWidth = 2.dp, color = Color(0xFF052E16), modifier = Modifier.height(20.dp).width(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("CFR+ 800회 수렴 계산 중...", fontWeight = FontWeight.Bold)
+                Text(strings.commonRunning, fontWeight = FontWeight.Bold)
             } else {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("리버 CFR+ 내쉬 균형 계산", fontWeight = FontWeight.Bold)
+                Text(strings.riverRun, fontWeight = FontWeight.Bold)
+            }
+        }
+        }
+
+        state.errorMessage?.let { error ->
+            item("riverError") {
+                Text(error, color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
-        state.errorMessage?.let {
-            Text(it, color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-
         state.solverOutput?.let { out ->
+            item("riverOutputHeader") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = BgCard),
                 border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.45f)),
@@ -239,12 +267,6 @@ fun RiverSolverScreen(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = if (out.usedNative) "C++17 NDK CFR+" else "Kotlin CFR+ Fallback",
-                            color = AccentGold,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                         Text(
                             text = "Bet ${String.format("%.1f", out.betSize)}BB · ${String.format("%.1f", out.elapsedMs)}ms",
                             color = TextSecondary,
@@ -254,11 +276,11 @@ fun RiverSolverScreen(
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("OOP 전체 EV", color = TextSecondary, fontSize = 11.sp)
+                            Text(strings.riverOopEvLabel, color = TextSecondary, fontSize = 11.sp)
                             Text("${String.format("%.2f", out.oopRangeEv)} BB", color = AccentEmerald, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("IP 전체 EV", color = TextSecondary, fontSize = 11.sp)
+                            Text(strings.riverIpEvLabel, color = TextSecondary, fontSize = 11.sp)
                             Text("${String.format("%.2f", out.ipRangeEv)} BB", color = AccentGold, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
@@ -267,21 +289,24 @@ fun RiverSolverScreen(
                         FilterChip(
                             selected = !state.showIpTab,
                             onClick = { onPlayerViewChange(false) },
-                            label = { Text("OOP 전략 (${out.oopStrategies.size}콤보)", fontSize = 11.sp) },
+                            label = { Text(String.format(strings.riverOopStrategyTemplate, out.oopStrategies.size), fontSize = 11.sp) },
                             modifier = Modifier.weight(1f),
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentEmerald.copy(alpha = 0.22f), selectedLabelColor = AccentEmerald)
                         )
                         FilterChip(
                             selected = state.showIpTab,
                             onClick = { onPlayerViewChange(true) },
-                            label = { Text("IP 전략 (${out.ipStrategies.size}콤보)", fontSize = 11.sp) },
+                            label = { Text(String.format(strings.riverIpStrategyTemplate, out.ipStrategies.size), fontSize = 11.sp) },
                             modifier = Modifier.weight(1f),
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentGold.copy(alpha = 0.22f), selectedLabelColor = AccentGold)
                         )
                     }
+                }
+            }
+            }
 
-                    if (!state.showIpTab) {
-                        out.oopStrategies.sortedByDescending { it.ev }.take(30).forEach { s ->
+            if (!state.showIpTab) {
+                items(sortedOopStrategies, key = { it.label }) { s ->
                             Surface(color = BgElevated, shape = RoundedCornerShape(8.dp)) {
                                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -295,8 +320,8 @@ fun RiverSolverScreen(
                                 }
                             }
                         }
-                    } else {
-                        out.ipStrategies.sortedByDescending { it.ev }.take(30).forEach { s ->
+            } else {
+                items(sortedIpStrategies, key = { it.label }) { s ->
                             Surface(color = BgElevated, shape = RoundedCornerShape(8.dp)) {
                                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -321,8 +346,6 @@ fun RiverSolverScreen(
                             }
                         }
                     }
-                }
-            }
         }
     }
 }

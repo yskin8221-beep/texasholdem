@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -47,6 +48,7 @@ import com.holdemgto.app.ui.BoardPickerTarget
 import com.holdemgto.app.ui.SimulatorUiState
 import com.holdemgto.app.ui.components.PlayingCardView
 import com.holdemgto.app.ui.components.SegmentedFrequencyBar
+import com.holdemgto.app.data.LocalAppStrings
 import com.holdemgto.app.ui.theme.AccentEmerald
 import com.holdemgto.app.ui.theme.AccentGold
 import com.holdemgto.app.ui.theme.ActionBetBig
@@ -75,22 +77,29 @@ fun SimulatorScreen(
     onSelectSpot: (PostflopSpot) -> Unit,
     onRunSimulation: () -> Unit
 ) {
-    Column(
+    val strings = LocalAppStrings.current
+    // LazyColumn: 화면 아래 결과/가이드 카드까지 한 번에 합성하던 verticalScroll Column보다
+    // 보이는 항목만 합성되어 스크롤이 가볍다.
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(BgDeep)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(BgDeep),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("승률 시뮬레이터 (NDK 50만 회)", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(
-            text = "레인지 표기법 지원: AA, QQ+, TT-77, AKs, KQo, AsKd",
-            color = TextSecondary,
-            fontSize = 11.sp
-        )
+        item("simTitle") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(strings.simulatorTitle, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = strings.simulatorRangeHelp,
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
 
         // Hero & Villain Range Inputs
+        item("simRanges") {
         Card(
             colors = CardDefaults.cardColors(containerColor = BgCard),
             border = BorderStroke(1.dp, BorderSubtle),
@@ -102,8 +111,8 @@ fun SimulatorScreen(
                     onValueChange = onHeroRangeChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Hero 핸드 / 레인지 (${state.heroComboCount} 콤보)", fontSize = 12.sp, color = AccentEmerald) },
-                    placeholder = { Text("예: AsKd 또는 QQ+, AKs", fontSize = 12.sp, color = TextMuted) },
+                    label = { Text(String.format(strings.simHeroLabelTemplate, state.heroComboCount), fontSize = 12.sp, color = AccentEmerald) },
+                    placeholder = { Text(strings.simHeroPlaceholder, fontSize = 12.sp, color = TextMuted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = BgElevated,
                         unfocusedContainerColor = BgElevated,
@@ -125,8 +134,8 @@ fun SimulatorScreen(
                     onValueChange = onVillainRangeChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Villain 핸드 / 레인지 (${state.villainComboCount} 콤보)", fontSize = 12.sp, color = AccentGold) },
-                    placeholder = { Text("예: QQ+, AKs, AQs, KQs", fontSize = 12.sp, color = TextMuted) },
+                    label = { Text(String.format(strings.simVillainLabelTemplate, state.villainComboCount), fontSize = 12.sp, color = AccentGold) },
+                    placeholder = { Text(strings.simVillainPlaceholder, fontSize = 12.sp, color = TextMuted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = BgElevated,
                         unfocusedContainerColor = BgElevated,
@@ -144,8 +153,10 @@ fun SimulatorScreen(
                 }
             }
         }
+        }
 
         // Board Cards
+        item("simBoard") {
         Card(
             colors = CardDefaults.cardColors(containerColor = BgCard),
             border = BorderStroke(1.dp, BorderSubtle),
@@ -159,10 +170,10 @@ fun SimulatorScreen(
                 ) {
                     Text(
                         text = when (state.boardCards.size) {
-                            0 -> "보드 (프리플랍)"
-                            3 -> "보드 (플랍 3장)"
-                            4 -> "보드 (턴 4장)"
-                            else -> "보드 (리버 5장)"
+                            0 -> strings.boardStagePreflop
+                            3 -> strings.boardStageFlop
+                            4 -> strings.boardStageTurn
+                            else -> strings.boardStageRiver
                         },
                         color = TextPrimary,
                         fontSize = 13.sp,
@@ -201,20 +212,22 @@ fun SimulatorScreen(
                 }
 
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("랜덤 플랍" to "RANDOM", "드라이 A-하이" to "DRY", "웨트 커넥티드" to "WET", "모노톤" to "MONO", "초기화" to "CLEAR").forEach { (l, code) ->
+                    listOf(strings.boardPresetRandom to "RANDOM", strings.boardPresetDry to "DRY", strings.boardPresetWet to "WET", strings.boardPresetMonotone to "MONO", strings.boardPresetClear to "CLEAR").forEach { (l, code) ->
                         QuickPresetChip(l) { onApplyBoardPreset(code) }
                     }
                 }
             }
         }
+        }
 
         // Spot & Run Button
+        item("simSpots") {
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PostflopSpot.entries.forEach { spot ->
                 FilterChip(
                     selected = state.postflopSpot == spot,
                     onClick = { onSelectSpot(spot) },
-                    label = { Text(spot.label, fontSize = 11.sp) },
+                    label = { Text(strings.spotLabel(spot), fontSize = 11.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = ActionCheck.copy(alpha = 0.22f),
                         selectedLabelColor = ActionCheck,
@@ -223,7 +236,9 @@ fun SimulatorScreen(
                 )
             }
         }
+        }
 
+        item("simRun") {
         Button(
             onClick = onRunSimulation,
             enabled = !state.isRunning,
@@ -234,20 +249,24 @@ fun SimulatorScreen(
             if (state.isRunning) {
                 CircularProgressIndicator(strokeWidth = 2.dp, color = Color(0xFF052E16), modifier = Modifier.height(20.dp).width(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("NDK 몬테카를로 연산 중...", fontWeight = FontWeight.Bold)
+                Text(strings.commonRunning, fontWeight = FontWeight.Bold)
             } else {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("500,000회 승률 시뮬레이션 실행", fontWeight = FontWeight.Bold)
+                Text(strings.simulatorRun, fontWeight = FontWeight.Bold)
             }
         }
+        }
 
-        state.errorMessage?.let {
-            Text(it, color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        state.errorMessage?.let { error ->
+            item("simError") {
+                Text(error, color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
 
         // Results
         state.equityOutput?.let { eq ->
+            item("simResult") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = BgCard),
                 border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.45f)),
@@ -256,13 +275,7 @@ fun SimulatorScreen(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            text = if (eq.usedNative) "C++17 NDK Native" else "Kotlin Fallback",
-                            color = AccentGold,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${eq.validTrials}회 · ${String.format("%.1f", eq.elapsedMs)}ms",
+                            text = String.format(strings.simTrialsTemplate, eq.validTrials, eq.elapsedMs),
                             color = TextSecondary,
                             fontSize = 11.sp
                         )
@@ -285,20 +298,20 @@ fun SimulatorScreen(
                     )
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("승리 ${String.format("%.1f", eq.heroWinPct)}%", color = AccentEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("무승부 ${String.format("%.1f", eq.tiePct)}%", color = AccentGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("패배 ${String.format("%.1f", eq.villainWinPct)}%", color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(String.format(strings.simWinTemplate, eq.heroWinPct), color = AccentEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(String.format(strings.simTieTemplate, eq.tiePct), color = AccentGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(String.format(strings.simLossTemplate, eq.villainWinPct), color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
                     if (eq.categoryPcts.isNotEmpty()) {
-                        Text("리버 기준 Hero 족보 분포", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(strings.handCategoryDistributionTitle, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         eq.categoryPcts.forEach { (cat, pct) ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(cat.korName, color = TextPrimary, fontSize = 11.sp, modifier = Modifier.width(105.dp))
+                                Text(strings.handCategoryLabel(cat), color = TextPrimary, fontSize = 11.sp, modifier = Modifier.width(115.dp))
                                 LinearProgressIndicator(
                                     progress = { (pct / 100.0).toFloat().coerceIn(0f, 1f) },
                                     modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
@@ -311,16 +324,18 @@ fun SimulatorScreen(
                     }
                 }
             }
+            }
         }
 
         state.postflopAdvice?.let { advice ->
+            item("simAdvice") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = BgCard),
                 border = BorderStroke(1.dp, ActionCheck.copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("포스트플랍 GTO 전략 가이드", color = ActionCheck, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(strings.postflopGuideTitle, color = ActionCheck, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text("${advice.texture.wetnessLabel} · ${advice.texture.suitLabel} · ${advice.madeHandLabel}", color = TextPrimary, fontSize = 12.sp)
                     SegmentedFrequencyBar(
                         segments = advice.actions.mapIndexed { idx, (_, pct) ->
@@ -340,6 +355,7 @@ fun SimulatorScreen(
                     }
                     Text(advice.rationale, color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
                 }
+            }
             }
         }
     }

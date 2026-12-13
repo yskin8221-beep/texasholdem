@@ -7,11 +7,14 @@ echo ===================================================
 echo.
 
 set "SCRIPT_DIR=%~dp0"
-set "APK_PATH=%SCRIPT_DIR%HoldemGTO-v2.0.0-release.apk"
-if not exist "%APK_PATH%" set "APK_PATH=%SCRIPT_DIR%HoldemGTO-v2.0.0-debug.apk"
+set "APK_PATH="
+for %%f in ("%SCRIPT_DIR%HoldemGTO-*-release.apk") do set "APK_PATH=%%f"
+if "%APK_PATH%"=="" (
+    for %%f in ("%SCRIPT_DIR%HoldemGTO-*-debug.apk") do set "APK_PATH=%%f"
+)
 
-if not exist "%APK_PATH%" (
-    echo [오류] APK 파일을 찾을 수 없습니다: %APK_PATH%
+if "%APK_PATH%"=="" (
+    echo [오류] APK 파일을 찾을 수 없습니다: %SCRIPT_DIR%
     pause
     exit /b 1
 )
@@ -29,11 +32,6 @@ if not exist "%ADB_EXE%" (
 
 echo [1/3] 연결된 안드로이드 기기 / 에뮬레이터 확인 중...
 "%ADB_EXE%" devices
-echo.
-echo * 스마트폰이 연결되지 않았다면:
-echo   1) 스마트폰 설정 ^> 휴대전화 정보 ^> 소프트웨어 정보 ^> '빌드번호' 7회 터치
-echo   2) 설정 ^> 개발자 옵션 ^> 'USB 디버깅' 켜기
-echo   3) USB 케이블 연결 후 폰 화면의 'USB 디버깅 허용' 누르기
 echo.
 
 "%ADB_EXE%" wait-for-device

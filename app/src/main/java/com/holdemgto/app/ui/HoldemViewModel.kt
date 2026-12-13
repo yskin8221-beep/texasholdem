@@ -3,6 +3,8 @@ package com.holdemgto.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.holdemgto.app.data.AppLanguage
+import com.holdemgto.app.data.AppStrings
 import com.holdemgto.app.data.GtoPreflopRepository
 import com.holdemgto.app.data.db.HoldemDatabase
 import com.holdemgto.app.data.db.PreflopSpotEntity
@@ -114,16 +116,74 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
     private val _pickerTarget = MutableStateFlow<BoardPickerTarget?>(null)
     val pickerTarget: StateFlow<BoardPickerTarget?> = _pickerTarget.asStateFlow()
 
+    // 시뮬레이터/리버 솔버의 첫 실행은 탭을 처음 열 때로 지연한다 (앱 시작 시 CPU 경합 방지).
+    // 호출 스레드는 메인/UI 콜백으로 한정되므로 별도 동기화 없이 플래그를 사용한다.
+    private var simulatorStarted = false
+    private var riverSolverStarted = false
+
+    // 엔진 해설/오류 메시지를 만들 때 쓰는 현재 언어. MainActivity가 언어 변경 시 setLanguage로 알린다.
+    private var currentLanguage: AppLanguage = AppLanguage.KO
+
+    // 직전 트레이너 스팟 서명. 같은 문제 반복을 막는다.
+    private var lastTrainerSignature: String? = null
+
+    private fun strings(): AppStrings = AppStrings.forLanguage(currentLanguage)
+
+    /**
+     * 화면 언어 변경 시 이미 만들어진 설명 문구들을 새 언어로 재생성한다.
+     * - 레인지 셀 노트: Room 셀에서 구조화 정보로 재생성 (loadMatrixFromRoom)
+     * - 트레이너 스팟: 새 프롬프트/해설로 교체 (점수는 유지)
+     * - 시뮬레이터 어드바이저: 기존 에퀴티 결과로 해설만 재생성 (500k 재계산 없음)
+     * - 오류 메시지: 문구 언어가 섞이지 않도록 비운다
+     */
+    fun setLanguage(language: AppLanguage) {
+        if (language == currentLanguage) return
+        currentLanguage = language
+        _simState.update { it.copy(errorMessage = null) }
+        _riverState.update { it.copy(errorMessage = null) }
+
+        val rs = _rangeState.value
+        if (rs.matrix.isNotEmpty()) {
+            loadMatrixFromRoom(rs.stackBb, rs.scenario, rs.heroPosition)
+        }
+        loadNextTrainerSpot()
+
+        val sim = _simState.value
+        val out = sim.equityOutput
+        if (out != null && sim.boardCards.size >= 3) {
+            val mask = sim.boardCards.map { it.id }.toSet()
+            val heroCombo = RangeParser.parse(sim.heroRangeText, mask).combos.firstOrNull()
+            if (heroCombo != null) {
+                val advice = PostflopGtoAdvisor.advise(
+                    hero = heroCombo,
+                    board = sim.boardCards,
+                    spot = sim.postflopSpot,
+                    equityPct = out.heroEquityPct,
+                    strings = strings()
+                )
+                _simState.update { it.copy(postflopAdvice = advice) }
+            }
+        }
+    }
+
+    fun ensureSimulatorStarted() {
+        if (!simulatorStarted) runMonteCarloSimulation()
+    }
+
+    fun ensureRiverStarted() {
+        if (!riverSolverStarted) runRiverSolver()
+    }
+
     init {
-        // Seed Room DB (3,042 spots) and initialize all screens
+        // Seed Room DB (3,042 spots) and initialize range/trainer screens.
+        // 무거운 몬테카를로(50만 회)와 리버 CFR+(800회)은 시작 시점에 돌리지 않고
+        // 각 탭을 처음 열 때 ensure*Started()로 지연 실행한다.
         viewModelScope.launch {
             val count = withContext(Dispatchers.IO) { HoldemDatabase.ensureSeeded(db) }
             _rangeState.update { it.copy(dbSpotCount = count) }
             loadMatrixFromRoom(100, PreflopScenario.RFI, Position.BTN)
             loadNextTrainerSpot()
         }
-        runMonteCarloSimulation()
-        runRiverSolver()
     }
 
     // ---- Tab 1: GTO 검색 (Room DB) ----
@@ -162,9 +222,19 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
                 dao.getMatrix(stackBb, hero.name, scenario.name)
             }
             val matrix = if (entities.size == 169) {
-                entities.map { it.toHandCell() }
+                val villain = GtoPreflopRepository.getDefaultVillain(scenario, hero)
+                entities.map { entity ->
+                    entity.toHandCell(
+                        GtoPreflopRepository.localizedNote(
+                            scenario, hero, villain, stackBb, entity.handLabel,
+                            HandType.valueOf(entity.handType),
+                            ActionFreq.normalized(entity.raiseFreq, entity.callFreq),
+                            currentLanguage
+                        )
+                    )
+                }
             } else {
-                GtoPreflopRepository.getMatrix(scenario, hero, stackBb = stackBb)
+                GtoPreflopRepository.getMatrix(scenario, hero, stackBb = stackBb, language = currentLanguage)
             }
             val summary = GtoPreflopRepository.summarize(matrix)
             val prevLabel = _rangeState.value.selectedCell?.label ?: "AKs"
@@ -186,7 +256,7 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun PreflopSpotEntity.toHandCell(): HandCell = HandCell(
+    private fun PreflopSpotEntity.toHandCell(localizedNote: String): HandCell = HandCell(
         row = row,
         col = col,
         label = handLabel,
@@ -194,7 +264,7 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
         lowRank = Rank.fromIdx(lowRankIdx),
         handType = HandType.valueOf(handType),
         freq = ActionFreq.normalized(raiseFreq, callFreq),
-        note = note
+        note = localizedNote
     )
 
     // ---- Tab 2: 실전 연습 (Preflop Room DB / River NDK CFR+) ----
@@ -234,18 +304,41 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
         _trainerState.update { it.copy(isLoading = true, evaluation = null) }
         viewModelScope.launch {
             val spot = withContext(Dispatchers.Default) {
-                if (st.mode == TrainerMode.PREFLOP) {
-                    HoldemDatabase.ensureSeeded(db)
-                    val entity = dao.getRandomPlayableSpot(st.stackBb) ?: dao.getAnyRandomSpot()
-                    if (entity != null) GtoTrainerEngine.fromPreflopEntity(entity)
-                    else GtoTrainerEngine.generatePreflopSpot(st.stackBb)
-                } else {
-                    GtoTrainerEngine.generateRiverCfrSpot()
+                suspend fun generateOnce(): TrainerSpot {
+                    return if (st.mode == TrainerMode.PREFLOP) {
+                        // DB 스팟(기본 상대)과 생성형 스팟(무작위 상대)을 섞어 문제 다양성을 높인다.
+                        if (kotlin.random.Random.nextFloat() < 0.30f) {
+                            GtoTrainerEngine.generatePreflopSpot(st.stackBb, language = currentLanguage)
+                        } else {
+                            HoldemDatabase.ensureSeeded(db)
+                            val entity = dao.getRandomPlayableSpot(st.stackBb) ?: dao.getAnyRandomSpot()
+                            if (entity != null) {
+                                GtoTrainerEngine.fromPreflopEntity(entity, language = currentLanguage)
+                            } else {
+                                GtoTrainerEngine.generatePreflopSpot(st.stackBb, language = currentLanguage)
+                            }
+                        }
+                    } else {
+                        GtoTrainerEngine.generateRiverCfrSpot(language = currentLanguage)
+                    }
                 }
+                var generated = generateOnce()
+                var attempts = 0
+                // 직전 문제와 완전히 같은 스팟이 반복되면 최대 2회까지 다시 뽑는다.
+                while (trainerSignature(generated) == lastTrainerSignature && attempts < 2) {
+                    generated = generateOnce()
+                    attempts++
+                }
+                lastTrainerSignature = trainerSignature(generated)
+                generated
             }
             _trainerState.update { it.copy(isLoading = false, currentSpot = spot) }
         }
     }
+
+    private fun trainerSignature(spot: TrainerSpot): String =
+        "${spot.mode}|${spot.heroPosition}|${spot.villainPosition}|${spot.scenario}|${spot.handLabel}|" +
+            spot.boardCards.joinToString(",") { it.id.toString() }
 
     // ---- Card Picker (shared for Simulator Board & River Solver Board) ----
 
@@ -338,14 +431,15 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
         val vParsed = RangeParser.parse(st.villainRangeText, boardMask)
 
         if (hParsed.combos.isEmpty()) {
-            _simState.update { it.copy(errorMessage = "Hero 레인지가 비었거나 보드와 충돌합니다. (예: AA, AKs, AsKd)") }
+            _simState.update { it.copy(errorMessage = strings().simErrorHeroRange) }
             return
         }
         if (vParsed.combos.isEmpty()) {
-            _simState.update { it.copy(errorMessage = "Villain 레인지가 비었거나 보드와 충돌합니다. (예: QQ+, AKs)") }
+            _simState.update { it.copy(errorMessage = strings().simErrorVillainRange) }
             return
         }
 
+        simulatorStarted = true
         _simState.update {
             it.copy(
                 isRunning = true,
@@ -369,7 +463,8 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
                     hero = hParsed.combos.first(),
                     board = st.boardCards,
                     spot = st.postflopSpot,
-                    equityPct = out.heroEquityPct
+                    equityPct = out.heroEquityPct,
+                    strings = strings()
                 )
             } else null
 
@@ -378,7 +473,7 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
                     isRunning = false,
                     equityOutput = out,
                     postflopAdvice = advice,
-                    errorMessage = if (out.validTrials == 0) "Hero와 Villain 카드가 모두 충돌하여 계산할 수 없습니다." else null
+                    errorMessage = if (out.validTrials == 0) strings().simErrorConflict else null
                 )
             }
         }
@@ -420,7 +515,7 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
     fun runRiverSolver() {
         val st = _riverState.value
         if (st.boardCards.size != 5) {
-            _riverState.update { it.copy(errorMessage = "리버 보드 5장을 모두 선택하세요.") }
+            _riverState.update { it.copy(errorMessage = strings().riverErrorBoardFive) }
             return
         }
         val pot = st.potText.toDoubleOrNull()?.coerceIn(1.0, 10000.0) ?: 18.0
@@ -431,10 +526,11 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
         val ipParsed = RangeParser.parse(st.ipRangeText, boardMask)
 
         if (oopParsed.combos.isEmpty() || ipParsed.combos.isEmpty()) {
-            _riverState.update { it.copy(errorMessage = "OOP 또는 IP 레인지에 유효한 콤보가 없습니다.") }
+            _riverState.update { it.copy(errorMessage = strings().riverErrorRangeEmpty) }
             return
         }
 
+        riverSolverStarted = true
         _riverState.update { it.copy(isSolving = true, errorMessage = null) }
         viewModelScope.launch {
             val res = withContext(Dispatchers.Default) {
@@ -452,7 +548,7 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     isSolving = false,
                     solverOutput = res,
-                    errorMessage = if (res.oopStrategies.isEmpty()) "유효한 OOP/IP 대결 조합이 없습니다." else null
+                    errorMessage = if (res.oopStrategies.isEmpty()) strings().riverErrorNoMatchup else null
                 )
             }
         }

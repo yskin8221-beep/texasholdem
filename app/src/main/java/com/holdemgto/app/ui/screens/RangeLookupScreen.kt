@@ -1,9 +1,11 @@
 package com.holdemgto.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,16 +36,33 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.holdemgto.app.data.GtoPreflopRepository
+import com.holdemgto.app.data.LocalAppStrings
 import com.holdemgto.app.model.HandCell
 import com.holdemgto.app.model.Position
 import com.holdemgto.app.model.PreflopScenario
@@ -61,6 +80,7 @@ import com.holdemgto.app.ui.theme.BorderSubtle
 import com.holdemgto.app.ui.theme.TextMuted
 import com.holdemgto.app.ui.theme.TextPrimary
 import com.holdemgto.app.ui.theme.TextSecondary
+import kotlin.math.roundToInt
 
 @Composable
 fun RangeLookupScreen(
@@ -71,6 +91,7 @@ fun RangeLookupScreen(
     onSearchChange: (String) -> Unit,
     onSelectCell: (HandCell) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -87,13 +108,13 @@ fun RangeLookupScreen(
         ) {
             Column {
                 Text(
-                    text = "GTO 프리플랍 레인지 검색",
+                    text = strings.rangeTitle,
                     color = TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (state.dbSpotCount > 0) "Room DB ${state.dbSpotCount} 스팟 로드됨" else "스팟 시딩 중...",
+                    text = if (state.dbSpotCount > 0) String.format(strings.rangeLoadedTemplate, state.dbSpotCount) else strings.rangeLoading,
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
@@ -125,7 +146,7 @@ fun RangeLookupScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("스택", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.stackLabel, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     GtoPreflopRepository.SUPPORTED_STACKS.forEach { stack ->
                         val sel = state.stackBb == stack
                         PillButton(
@@ -164,7 +185,7 @@ fun RangeLookupScreen(
                             onClick = { onSelectScenario(sc) },
                             label = {
                                 Text(
-                                    text = sc.title,
+                                    text = strings.scenarioTitle(sc),
                                     fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -189,7 +210,7 @@ fun RangeLookupScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             placeholder = {
-                Text("핸드 검색 (AKs, 77, suited, broadway, mixed)", fontSize = 12.sp, color = TextMuted)
+                Text(strings.rangeSearchPlaceholder, fontSize = 12.sp, color = TextMuted)
             },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary) },
             trailingIcon = {
@@ -221,52 +242,26 @@ fun RangeLookupScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendItem(ActionRaise, "Raise ${String.format("%.1f", state.summary.raisePct)}%")
-            LegendItem(ActionCall, "Call ${String.format("%.1f", state.summary.callPct)}%")
-            LegendItem(ActionFold, "Fold ${String.format("%.1f", (100.0 - state.summary.vpipPct).coerceAtLeast(0.0))}%")
+            LegendItem(ActionRaise, "${strings.actionRaise} ${String.format("%.1f", state.summary.raisePct)}%")
+            LegendItem(ActionCall, "${strings.actionCall} ${String.format("%.1f", state.summary.callPct)}%")
+            LegendItem(ActionFold, "${strings.actionFold} ${String.format("%.1f", (100.0 - state.summary.vpipPct).coerceAtLeast(0.0))}%")
             Text(
-                text = "${String.format("%.0f", state.summary.totalPlayableCombos)} 콤보",
+                text = String.format(strings.combosTemplate, state.summary.totalPlayableCombos.roundToInt()),
                 color = TextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
 
-        // 13x13 Matrix
+        // 13x13 Matrix (단일 Canvas로 그려 스크롤 시 169개 셀 합성 비용 제거)
         if (state.matrix.size == 169) {
-            val hasSearch = state.searchQuery.isNotBlank()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF070C12))
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
-                    .padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                for (row in 0 until 13) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        for (col in 0 until 13) {
-                            val cell = state.matrix[row * 13 + col]
-                            val isSelected = state.selectedCell?.label == cell.label
-                            val isMatch = !hasSearch || cell.label in state.matchedLabels
-                            MatrixCellBox(
-                                cell = cell,
-                                isSelected = isSelected,
-                                isHighlighted = hasSearch && cell.label in state.matchedLabels,
-                                isDimmed = hasSearch && !isMatch,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(1f),
-                                onClick = { onSelectCell(cell) }
-                            )
-                        }
-                    }
-                }
-            }
+            RangeMatrixCanvas(
+                cells = state.matrix,
+                selectedLabel = state.selectedCell?.label,
+                matchedLabels = state.matchedLabels,
+                hasSearch = state.searchQuery.isNotBlank(),
+                onCellClick = onSelectCell
+            )
         }
 
         // Selected Hand Detail
@@ -286,14 +281,14 @@ fun RangeLookupScreen(
                             Text(cell.label, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                             Surface(color = BgElevated, shape = RoundedCornerShape(6.dp)) {
                                 Text(
-                                    text = "${cell.handType.korLabel} · ${cell.combos}콤보",
+                                    text = "${strings.handTypeLabel(cell.handType)} · ${String.format(strings.combosTemplate, cell.combos)}",
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
-                        Text(cell.freq.dominantAction.label, color = AccentGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(strings.dominantActionLabel(cell.freq.dominantAction), color = AccentGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
                     SegmentedFrequencyBar(
@@ -362,47 +357,113 @@ private fun LegendItem(color: Color, text: String) {
     }
 }
 
+/**
+ * 13x13 레인지 매트릭스를 단일 [Canvas]로 그린다.
+ *
+ * 기존에는 셀 169개가 각각 Row/Box/Text 컴포넌트라 [androidx.compose.foundation.verticalScroll] 안에서
+ * 매 프레임 합성/측정 비용이 컸다. Canvas는 노드 1개로 그리기만 수행하고, 스크롤은 레이어 이동이라
+ * 재합성 없이 부드럽다. 탭은 좌표→행/열 변환으로 셀을 찾는다.
+ */
+@OptIn(ExperimentalTextApi::class)
 @Composable
-private fun MatrixCellBox(
-    cell: HandCell,
-    isSelected: Boolean,
-    isHighlighted: Boolean,
-    isDimmed: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+private fun RangeMatrixCanvas(
+    cells: List<HandCell>,
+    selectedLabel: String?,
+    matchedLabels: Set<String>,
+    hasSearch: Boolean,
+    onCellClick: (HandCell) -> Unit
 ) {
-    val borderColor = when {
-        isSelected -> Color.White
-        isHighlighted -> AccentGold
-        else -> Color(0xFF1F2D3D)
+    val textMeasurer = rememberTextMeasurer()
+    val whiteLabelStyle = remember {
+        TextStyle(color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
     }
+    val secondaryLabelStyle = remember {
+        TextStyle(color = TextSecondary, fontSize = 8.5.sp, fontWeight = FontWeight.Normal)
+    }
+    val cellClickHandler by rememberUpdatedState(onCellClick)
+
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(ActionFold)
-            .border(if (isSelected || isHighlighted) 1.5.dp else 0.5.dp, borderColor, RoundedCornerShape(3.dp))
-            .alpha(if (isDimmed) 0.22f else 1f)
-            .clickable(onClick = onClick)
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF070C12))
+            .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(4.dp)
     ) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (cell.freq.raise > 0.01f) {
-                Box(modifier = Modifier.weight(cell.freq.raise).fillMaxHeight().background(ActionRaise))
-            }
-            if (cell.freq.call > 0.01f) {
-                Box(modifier = Modifier.weight(cell.freq.call).fillMaxHeight().background(ActionCall))
-            }
-            if (cell.freq.fold > 0.01f) {
-                Box(modifier = Modifier.weight(cell.freq.fold).fillMaxHeight().background(ActionFold))
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(cells) {
+                    detectTapGestures { offset ->
+                        if (size.width <= 0 || size.height <= 0) return@detectTapGestures
+                        val col = (offset.x / (size.width / 13f)).toInt().coerceIn(0, 12)
+                        val row = (offset.y / (size.height / 13f)).toInt().coerceIn(0, 12)
+                        cells.getOrNull(row * 13 + col)?.let { cellClickHandler(it) }
+                    }
+                }
+        ) {
+            val gap = 2.dp.toPx()
+            val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            val cellW = size.width / 13f
+            val cellH = size.height / 13f
+            for (row in 0 until 13) {
+                for (col in 0 until 13) {
+                    val cell = cells[row * 13 + col]
+                    val left = col * cellW + gap / 2f
+                    val top = row * cellH + gap / 2f
+                    val w = cellW - gap
+                    val h = cellH - gap
+                    val isSelected = cell.label == selectedLabel
+                    val isHighlighted = hasSearch && cell.label in matchedLabels
+                    val alpha = if (hasSearch && !isHighlighted) 0.22f else 1f
+
+                    drawRoundRect(
+                        color = ActionFold.copy(alpha = alpha),
+                        topLeft = Offset(left, top),
+                        size = Size(w, h),
+                        cornerRadius = corner
+                    )
+                    // Raise/Call 구간만 그린다 (나머지는 Fold 배경).
+                    clipPath(
+                        Path().apply {
+                            addRoundRect(RoundRect(Rect(left, top, left + w, top + h), corner))
+                        }
+                    ) {
+                        var x = left
+                        if (cell.freq.raise > 0.01f) {
+                            val sw = w * cell.freq.raise
+                            drawRect(ActionRaise.copy(alpha = alpha), topLeft = Offset(x, top), size = Size(sw, h))
+                            x += sw
+                        }
+                        if (cell.freq.call > 0.01f) {
+                            val sw = w * cell.freq.call
+                            drawRect(ActionCall.copy(alpha = alpha), topLeft = Offset(x, top), size = Size(sw, h))
+                        }
+                    }
+                    val borderColor = when {
+                        isSelected -> Color.White
+                        isHighlighted -> AccentGold
+                        else -> Color(0xFF1F2D3D)
+                    }
+                    drawRoundRect(
+                        color = borderColor.copy(alpha = alpha),
+                        topLeft = Offset(left, top),
+                        size = Size(w, h),
+                        cornerRadius = corner,
+                        style = Stroke(width = (if (isSelected || isHighlighted) 1.5.dp else 0.5.dp).toPx())
+                    )
+                    val style = if (cell.freq.vpip >= 0.20f) whiteLabelStyle else secondaryLabelStyle
+                    val layout = textMeasurer.measure(cell.label, style)
+                    drawText(
+                        textLayoutResult = layout,
+                        topLeft = Offset(
+                            left + (w - layout.size.width) / 2f,
+                            top + (h - layout.size.height) / 2f
+                        )
+                    )
+                }
             }
         }
-        Text(
-            text = cell.label,
-            color = if (cell.freq.vpip >= 0.20f) Color.White else TextSecondary,
-            fontSize = 8.5.sp,
-            fontWeight = if (cell.freq.vpip >= 0.20f) FontWeight.Bold else FontWeight.Normal,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.align(Alignment.Center)
-        )
     }
 }
