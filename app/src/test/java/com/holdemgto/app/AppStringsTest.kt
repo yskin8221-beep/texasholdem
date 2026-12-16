@@ -155,6 +155,9 @@ class AppStringsTest {
             val riverExpl = String.format(s.trainerRiverOopExplanationTemplate, 1.5, 60, 40, 1.25)
             assertTrue("$lang river explanation: $riverExpl", riverExpl.contains("60%"))
             assertTrue("$lang sim trials template", String.format(s.simTrialsTemplate, 100, 1.5).contains("100"))
+            assertTrue("$lang saved button template", String.format(s.riverSavedButtonTemplate, 3).contains("3"))
+            val savedEv = String.format(s.riverSavedEvTemplate, "8.25", "9.75", "13.5")
+            assertTrue("$lang saved EV template: $savedEv", savedEv.contains("8.25") && savedEv.contains("13.5"))
         }
     }
 }

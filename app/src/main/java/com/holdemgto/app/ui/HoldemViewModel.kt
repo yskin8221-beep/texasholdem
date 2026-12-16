@@ -5,7 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.holdemgto.app.data.AppLanguage
 import com.holdemgto.app.data.AppStrings
+import android.content.Context
 import com.holdemgto.app.data.GtoPreflopRepository
+import com.holdemgto.app.data.SavedRiverSolver
+import com.holdemgto.app.data.SavedRiverSolvers
 import com.holdemgto.app.data.db.HoldemDatabase
 import com.holdemgto.app.data.db.PreflopSpotEntity
 import com.holdemgto.app.engine.GradeResult
@@ -115,6 +118,73 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _pickerTarget = MutableStateFlow<BoardPickerTarget?>(null)
     val pickerTarget: StateFlow<BoardPickerTarget?> = _pickerTarget.asStateFlow()
+
+    // 저장된 리버 솔버 (앱 공용 prefs에 직렬화해 영속화한다)
+    private val savedSolversPrefs by lazy {
+        getApplication<Application>().getSharedPreferences("holdem_tabs", Context.MODE_PRIVATE)
+    }
+    private val _savedSolvers = MutableStateFlow<List<SavedRiverSolver>>(
+        SavedRiverSolvers.decode(savedSolversPrefs.getString("saved_river_solvers", null))
+    )
+    val savedSolversState: StateFlow<List<SavedRiverSolver>> = _savedSolvers.asStateFlow()
+
+    private fun persistSavedSolvers(list: List<SavedRiverSolver>) {
+        savedSolversPrefs.edit()
+            .putString("saved_river_solvers", SavedRiverSolvers.encode(list))
+            .apply()
+    }
+
+    /** 현재 리버 솔버 설정+결과 요약을 저장한다 (솔버 결과가 있을 때만). */
+    fun saveCurrentRiverSolver(name: String) {
+        val st = _riverState.value
+        val out = st.solverOutput ?: return
+        val now = System.currentTimeMillis()
+        val defaultName = "${st.boardCards.joinToString(" ") { it.shortCode }} · Pot ${st.potText}BB"
+        val saved = SavedRiverSolver(
+            id = now.toString(),
+            name = name.trim().ifBlank { defaultName }.take(60),
+            createdAtMillis = now,
+            boardCodes = st.boardCards.map { it.shortCode },
+            oopRange = st.oopRangeText,
+            ipRange = st.ipRangeText,
+            potText = st.potText,
+            stackText = st.stackText,
+            betFrac = st.betFrac,
+            betSize = out.betSize,
+            oopRangeEv = out.oopRangeEv,
+            ipRangeEv = out.ipRangeEv,
+            elapsedMs = out.elapsedMs
+        )
+        val next = listOf(saved) + _savedSolvers.value
+        _savedSolvers.value = next
+        persistSavedSolvers(next)
+    }
+
+    fun deleteSavedRiverSolver(id: String) {
+        val next = _savedSolvers.value.filter { it.id != id }
+        if (next.size == _savedSolvers.value.size) return
+        _savedSolvers.value = next
+        persistSavedSolvers(next)
+    }
+
+    /** 저장된 솔버의 설정을 복원하고 다시 계산한다. */
+    fun loadSavedRiverSolver(saved: SavedRiverSolver) {
+        val board = saved.boardCodes.mapNotNull { runCatching { Card.parse(it) }.getOrNull() }
+        if (board.size != 5) return
+        _riverState.update {
+            it.copy(
+                boardCards = board,
+                oopRangeText = saved.oopRange,
+                ipRangeText = saved.ipRange,
+                potText = saved.potText,
+                stackText = saved.stackText,
+                betFrac = saved.betFrac,
+                solverOutput = null,
+                errorMessage = null
+            )
+        }
+        runRiverSolver()
+    }
 
     // 시뮬레이터/리버 솔버의 첫 실행은 탭을 처음 열 때로 지연한다 (앱 시작 시 CPU 경합 방지).
     // 호출 스레드는 메인/UI 콜백으로 한정되므로 별도 동기화 없이 플래그를 사용한다.

@@ -2,6 +2,7 @@ package com.holdemgto.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -28,19 +31,27 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.holdemgto.app.data.AppStrings
+import com.holdemgto.app.data.SavedRiverSolver
 import com.holdemgto.app.ui.BoardPickerTarget
 import com.holdemgto.app.ui.RiverSolverUiState
 import com.holdemgto.app.ui.components.PlayingCardView
@@ -56,8 +67,12 @@ import com.holdemgto.app.ui.theme.BgCard
 import com.holdemgto.app.ui.theme.BgDeep
 import com.holdemgto.app.ui.theme.BgElevated
 import com.holdemgto.app.ui.theme.BorderSubtle
+import com.holdemgto.app.ui.theme.TextMuted
 import com.holdemgto.app.ui.theme.TextPrimary
 import com.holdemgto.app.ui.theme.TextSecondary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun RiverSolverScreen(
@@ -70,7 +85,11 @@ fun RiverSolverScreen(
     onStackChange: (String) -> Unit,
     onBetFracSelect: (Double) -> Unit,
     onPlayerViewChange: (Boolean) -> Unit,
-    onRunSolver: () -> Unit
+    onRunSolver: () -> Unit,
+    savedSolvers: List<SavedRiverSolver>,
+    onSaveSolver: (String) -> Unit,
+    onLoadSolver: (SavedRiverSolver) -> Unit,
+    onDeleteSolver: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
     // 전략 목록 정렬은 결과 객체가 바뀔 때만 수행한다 (입력 리컴포지션마다 정렬하지 않음).
@@ -80,6 +99,9 @@ fun RiverSolverScreen(
     val sortedIpStrategies = remember(state.solverOutput) {
         state.solverOutput?.ipStrategies?.sortedByDescending { it.ev }?.take(30).orEmpty()
     }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var showSavedDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
     // LazyColumn: 결과 전략 카드 최대 30장을 화면에 보일 때만 합성해 스크롤을 가볍게 한다.
     LazyColumn(
         modifier = Modifier
@@ -252,6 +274,35 @@ fun RiverSolverScreen(
         }
         }
 
+        item("riverSaveButtons") {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        saveName = "${state.boardCards.joinToString(" ") { it.shortCode }} · Pot ${state.potText}BB"
+                        showSaveDialog = true
+                    },
+                    enabled = state.solverOutput != null && !state.isSolving,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGold, contentColor = Color(0xFF451A03))
+                ) {
+                    Text("💾 ${strings.riverSaveButton}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = { showSavedDialog = true },
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentEmerald)
+                ) {
+                    Text(
+                        "📂 ${String.format(strings.riverSavedButtonTemplate, savedSolvers.size)}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
         state.errorMessage?.let { error ->
             item("riverError") {
                 Text(error, color = ActionRaise, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -348,4 +399,154 @@ fun RiverSolverScreen(
                     }
         }
     }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            containerColor = BgCard,
+            title = {
+                Text(strings.riverSaveDialogTitle, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                OutlinedTextField(
+                    value = saveName,
+                    onValueChange = { saveName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(strings.riverSaveNameLabel, fontSize = 12.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentEmerald,
+                        unfocusedBorderColor = BorderSubtle,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        cursorColor = AccentEmerald
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveSolver(saveName)
+                    showSaveDialog = false
+                }) {
+                    Text(strings.ok, color = AccentEmerald, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) {
+                    Text(strings.close, color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showSavedDialog) {
+        SavedRiverSolversDialog(
+            strings = strings,
+            savedSolvers = savedSolvers,
+            onLoad = { saved ->
+                onLoadSolver(saved)
+                showSavedDialog = false
+            },
+            onDelete = onDeleteSolver,
+            onDismiss = { showSavedDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SavedRiverSolversDialog(
+    strings: AppStrings,
+    savedSolvers: List<SavedRiverSolver>,
+    onLoad: (SavedRiverSolver) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = {
+            Text(
+                String.format(strings.riverSavedButtonTemplate, savedSolvers.size),
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+        },
+        text = {
+            if (savedSolvers.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.riverSavedEmpty, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(strings.riverSavedEmptyBody, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.riverSavedTapHint, color = TextMuted, fontSize = 11.sp)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(420.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(savedSolvers, key = { it.id }) { saved ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = BgElevated,
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onLoad(saved) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            saved.name,
+                                            color = TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            saved.boardLabel,
+                                            color = AccentGold,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            String.format(
+                                                strings.riverSavedEvTemplate,
+                                                "%.2f".format(saved.oopRangeEv),
+                                                "%.2f".format(saved.ipRangeEv),
+                                                "%.1f".format(saved.betSize)
+                                            ),
+                                            color = TextSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                        Text(
+                                            dateFormat.format(Date(saved.createdAtMillis)),
+                                            color = TextMuted,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    IconButton(onClick = { onDelete(saved.id) }) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = strings.riverDeleteContentDescription,
+                                            tint = ActionRaise
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.close, color = AccentEmerald, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }

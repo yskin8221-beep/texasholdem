@@ -220,5 +220,14 @@ val AppStringsSpanish = AppStrings(
     simErrorConflict = "Las cartas de Hero y Villain entran en conflicto, así que no se puede calcular la equity.",
     riverErrorBoardFive = "Selecciona las 5 cartas de la mesa del river.",
     riverErrorRangeEmpty = "El rango OOP o IP no tiene combos válidos.",
-    riverErrorNoMatchup = "Sin combos OOP/IP válidos para enfrentar."
+    riverErrorNoMatchup = "Sin combos OOP/IP válidos para enfrentar.",
+    riverSaveButton = "Guardar resultado del river",
+    riverSavedButtonTemplate = "Solvers guardados (%d)",
+    riverSaveDialogTitle = "Guardar este solver",
+    riverSaveNameLabel = "Nombre (vacío = automático)",
+    riverSavedEmpty = "No hay solvers guardados",
+    riverSavedEmptyBody = "Ejecuta el River Solver y guarda el resultado para recargarlo aquí.",
+    riverDeleteContentDescription = "Eliminar",
+    riverSavedTapHint = "Toca un elemento para cargar su configuración y resolver de nuevo.",
+    riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
 )

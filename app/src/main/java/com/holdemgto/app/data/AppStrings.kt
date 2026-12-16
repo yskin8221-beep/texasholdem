@@ -283,7 +283,18 @@ data class AppStrings(
     val simErrorConflict: String,
     val riverErrorBoardFive: String,
     val riverErrorRangeEmpty: String,
-    val riverErrorNoMatchup: String
+    val riverErrorNoMatchup: String,
+
+    // 저장된 리버 솔버
+    val riverSaveButton: String,
+    val riverSavedButtonTemplate: String,
+    val riverSaveDialogTitle: String,
+    val riverSaveNameLabel: String,
+    val riverSavedEmpty: String,
+    val riverSavedEmptyBody: String,
+    val riverDeleteContentDescription: String,
+    val riverSavedTapHint: String,
+    val riverSavedEvTemplate: String
 ) {
     fun tabTitle(tab: AppTab): String = when (tab) {
         AppTab.RANGE -> tabRange
@@ -574,7 +585,16 @@ data class AppStrings(
             simErrorConflict = "Hero와 Villain 카드가 모두 충돌하여 계산할 수 없습니다.",
             riverErrorBoardFive = "리버 보드 5장을 모두 선택하세요.",
             riverErrorRangeEmpty = "OOP 또는 IP 레인지에 유효한 콤보가 없습니다.",
-            riverErrorNoMatchup = "유효한 OOP/IP 대결 조합이 없습니다."
+            riverErrorNoMatchup = "유효한 OOP/IP 대결 조합이 없습니다.",
+            riverSaveButton = "리버 결과 저장",
+            riverSavedButtonTemplate = "저장된 솔버 (%d)",
+            riverSaveDialogTitle = "지금 솔버 저장",
+            riverSaveNameLabel = "이름 (비어 있으면 자동 생성)",
+            riverSavedEmpty = "저장된 솔버가 없습니다",
+            riverSavedEmptyBody = "리버 솔버를 실행한 뒤 결과를 저장하면, 여기서 다시 불러와 볼 수 있습니다.",
+            riverDeleteContentDescription = "삭제",
+            riverSavedTapHint = "항목을 누르면 그 설정으로 불러와 다시 계산합니다.",
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
         )
 
         val ENGLISH = AppStrings(
@@ -797,7 +817,16 @@ data class AppStrings(
             simErrorConflict = "Hero and Villain cards all conflict, so equity cannot be calculated.",
             riverErrorBoardFive = "Select all 5 river board cards.",
             riverErrorRangeEmpty = "OOP or IP range has no valid combos.",
-            riverErrorNoMatchup = "No valid OOP/IP matchup combos."
+            riverErrorNoMatchup = "No valid OOP/IP matchup combos.",
+            riverSaveButton = "Save river result",
+            riverSavedButtonTemplate = "Saved solvers (%d)",
+            riverSaveDialogTitle = "Save this solver",
+            riverSaveNameLabel = "Name (blank = auto-generated)",
+            riverSavedEmpty = "No saved solvers",
+            riverSavedEmptyBody = "Run the river solver and save the result to reload it here.",
+            riverDeleteContentDescription = "Delete",
+            riverSavedTapHint = "Tap an item to load its settings and re-solve.",
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
         )
 
         val CHINESE = AppStrings(
@@ -1020,7 +1049,16 @@ data class AppStrings(
             simErrorConflict = "Hero 与 Villain 的牌全部冲突，无法计算。",
             riverErrorBoardFive = "请选择全部 5 张河牌公共牌。",
             riverErrorRangeEmpty = "OOP 或 IP 范围没有有效组合。",
-            riverErrorNoMatchup = "没有有效的 OOP/IP 对决组合。"
+            riverErrorNoMatchup = "没有有效的 OOP/IP 对决组合。",
+            riverSaveButton = "保存河牌结果",
+            riverSavedButtonTemplate = "已保存的求解器 (%d)",
+            riverSaveDialogTitle = "保存当前求解器",
+            riverSaveNameLabel = "名称（留空自动生成）",
+            riverSavedEmpty = "暂无已保存的求解器",
+            riverSavedEmptyBody = "运行河牌求解器并保存结果，即可在此重新载入。",
+            riverDeleteContentDescription = "删除",
+            riverSavedTapHint = "点击条目即可载入其设置并重新求解。",
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
         )
 
         val JAPANESE = AppStrings(
@@ -1243,7 +1281,16 @@ data class AppStrings(
             simErrorConflict = "HeroとVillainのカードがすべて衝突し、計算できません。",
             riverErrorBoardFive = "リバーボード5枚をすべて選択してください。",
             riverErrorRangeEmpty = "OOPまたはIPレンジに有効なコンボがありません。",
-            riverErrorNoMatchup = "有効なOOP/IP対戦コンボがありません。"
+            riverErrorNoMatchup = "有効なOOP/IP対戦コンボがありません。",
+            riverSaveButton = "リバー結果を保存",
+            riverSavedButtonTemplate = "保存済みソルバー (%d)",
+            riverSaveDialogTitle = "現在のソルバーを保存",
+            riverSaveNameLabel = "名前（空白で自動生成）",
+            riverSavedEmpty = "保存済みのソルバーはありません",
+            riverSavedEmptyBody = "リバーソルバーを実行して結果を保存すると、ここから読み込めます。",
+            riverDeleteContentDescription = "削除",
+            riverSavedTapHint = "項目をタップすると設定を読み込んで再計算します。",
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
         )
 
         val VIETNAMESE = AppStrings(
@@ -1466,7 +1513,16 @@ data class AppStrings(
             simErrorConflict = "Tất cả bài Hero và Villain đều xung đột, không thể tính.",
             riverErrorBoardFive = "Hãy chọn đủ 5 lá board river.",
             riverErrorRangeEmpty = "Range OOP hoặc IP không có combo hợp lệ.",
-            riverErrorNoMatchup = "Không có tổ hợp đối đầu OOP/IP hợp lệ."
+            riverErrorNoMatchup = "Không có tổ hợp đối đầu OOP/IP hợp lệ.",
+            riverSaveButton = "Lưu kết quả river",
+            riverSavedButtonTemplate = "Solver đã lưu (%d)",
+            riverSaveDialogTitle = "Lưu solver này",
+            riverSaveNameLabel = "Tên (để trống = tự tạo)",
+            riverSavedEmpty = "Chưa có solver đã lưu",
+            riverSavedEmptyBody = "Chạy River Solver và lưu kết quả để tải lại tại đây.",
+            riverDeleteContentDescription = "Xóa",
+            riverSavedTapHint = "Chạm vào mục để tải cài đặt và tính lại.",
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
         )
 
         fun forLanguage(language: AppLanguage): AppStrings = when (language) {

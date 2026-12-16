@@ -379,6 +379,7 @@ fun HoldemGtoApp(
                 }
                 AppTab.RIVER -> {
                     val riverState by vm.riverState.collectAsState()
+                    val savedSolvers by vm.savedSolversState.collectAsState()
                     RiverSolverScreen(
                         state = riverState,
                         onOpenBoardPicker = vm::openBoardPicker,
@@ -389,7 +390,11 @@ fun HoldemGtoApp(
                         onStackChange = vm::updateRiverStack,
                         onBetFracSelect = vm::selectRiverBetFrac,
                         onPlayerViewChange = vm::setRiverViewPlayer,
-                        onRunSolver = vm::runRiverSolver
+                        onRunSolver = vm::runRiverSolver,
+                        savedSolvers = savedSolvers,
+                        onSaveSolver = vm::saveCurrentRiverSolver,
+                        onLoadSolver = vm::loadSavedRiverSolver,
+                        onDeleteSolver = vm::deleteSavedRiverSolver
                     )
                 }
                 AppTab.GLOSSARY -> GlossaryScreen()
