@@ -294,7 +294,29 @@ data class AppStrings(
     val riverSavedEmptyBody: String,
     val riverDeleteContentDescription: String,
     val riverSavedTapHint: String,
-    val riverSavedEvTemplate: String
+    val riverSavedEvTemplate: String,
+
+    // 솔버 설정 (시작 시점/토너먼트 구간)
+    val solverSettingsTitle: String,
+    val solverStartLabel: String,
+    val startStreetPreflop: String,
+    val startStreetFlop: String,
+    val startStreetTurn: String,
+    val startStreetRiver: String,
+    val tournamentPhaseLabel: String,
+    val phaseNormal: String,
+    val phaseBubble: String,
+    val phaseHardBubble: String,
+    val usePreflopRangesLabel: String,
+    val oopPositionLabel: String,
+    val ipPositionLabel: String,
+    val oopStackLabel: String,
+    val ipStackLabel: String,
+    val betPercentLabel: String,
+    val sampledBoardNoteTemplate: String,
+    val phaseBubbleNote: String,
+    val phaseHardBubbleNote: String,
+    val solverErrorBoardNeedTemplate: String
 ) {
     fun tabTitle(tab: AppTab): String = when (tab) {
         AppTab.RANGE -> tabRange
@@ -324,6 +346,19 @@ data class AppStrings(
         GlossaryCategory.BOARD_STREET -> categoryBoard
         GlossaryCategory.MATH_GTO -> categoryMath
         GlossaryCategory.COMMON_MISTAKES -> categoryMistakes
+    }
+
+    fun solverStartLabel(street: SolverStartStreet): String = when (street) {
+        SolverStartStreet.PREFLOP -> startStreetPreflop
+        SolverStartStreet.FLOP -> startStreetFlop
+        SolverStartStreet.TURN -> startStreetTurn
+        SolverStartStreet.RIVER -> startStreetRiver
+    }
+
+    fun tournamentPhaseLabel(phase: TournamentPhase): String = when (phase) {
+        TournamentPhase.NORMAL -> phaseNormal
+        TournamentPhase.BUBBLE -> phaseBubble
+        TournamentPhase.HARD_BUBBLE -> phaseHardBubble
     }
 
     fun handTypeLabel(type: HandType): String = when (type) {
@@ -594,7 +629,27 @@ data class AppStrings(
             riverSavedEmptyBody = "리버 솔버를 실행한 뒤 결과를 저장하면, 여기서 다시 불러와 볼 수 있습니다.",
             riverDeleteContentDescription = "삭제",
             riverSavedTapHint = "항목을 누르면 그 설정으로 불러와 다시 계산합니다.",
-            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB",
+            solverSettingsTitle = "솔버 설정",
+            solverStartLabel = "시작 시점",
+            startStreetPreflop = "프리플랍부터",
+            startStreetFlop = "플랍부터",
+            startStreetTurn = "턴부터",
+            startStreetRiver = "리버",
+            tournamentPhaseLabel = "토너먼트 구간",
+            phaseNormal = "일반",
+            phaseBubble = "버블",
+            phaseHardBubble = "하드버블",
+            usePreflopRangesLabel = "프리플랍에서 레인지 가져오기",
+            oopPositionLabel = "OOP 포지션",
+            ipPositionLabel = "IP 포지션",
+            oopStackLabel = "OOP 스택 (BB)",
+            ipStackLabel = "IP 스택 (BB)",
+            betPercentLabel = "벳 크기 (%)",
+            sampledBoardNoteTemplate = "무작위 완성 보드: %s (다시 실행하면 새로 완성됩니다)",
+            phaseBubbleNote = "버블 구간(ICM 근사): 약한 핸드 상위 15%를 레인지에서 제외하고 계산했습니다.",
+            phaseHardBubbleNote = "하드버블(ICM 근사): 약한 핸드 상위 30%를 레인지에서 제외하고 계산했습니다.",
+            solverErrorBoardNeedTemplate = "보드 %d장이 필요합니다."
         )
 
         val ENGLISH = AppStrings(
@@ -826,7 +881,27 @@ data class AppStrings(
             riverSavedEmptyBody = "Run the river solver and save the result to reload it here.",
             riverDeleteContentDescription = "Delete",
             riverSavedTapHint = "Tap an item to load its settings and re-solve.",
-            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB",
+            solverSettingsTitle = "Solver setup",
+            solverStartLabel = "Start from",
+            startStreetPreflop = "Preflop",
+            startStreetFlop = "Flop",
+            startStreetTurn = "Turn",
+            startStreetRiver = "River",
+            tournamentPhaseLabel = "Tournament phase",
+            phaseNormal = "Normal",
+            phaseBubble = "Bubble",
+            phaseHardBubble = "Hard bubble",
+            usePreflopRangesLabel = "Derive ranges from preflop",
+            oopPositionLabel = "OOP position",
+            ipPositionLabel = "IP position",
+            oopStackLabel = "OOP stack (BB)",
+            ipStackLabel = "IP stack (BB)",
+            betPercentLabel = "Bet size (%)",
+            sampledBoardNoteTemplate = "Sampled board: %s (re-run to re-sample)",
+            phaseBubbleNote = "Bubble (ICM approximation): weakest 15% of hands excluded from ranges.",
+            phaseHardBubbleNote = "Hard bubble (ICM approximation): weakest 30% excluded.",
+            solverErrorBoardNeedTemplate = "Board needs %d cards."
         )
 
         val CHINESE = AppStrings(
@@ -1058,7 +1133,27 @@ data class AppStrings(
             riverSavedEmptyBody = "运行河牌求解器并保存结果，即可在此重新载入。",
             riverDeleteContentDescription = "删除",
             riverSavedTapHint = "点击条目即可载入其设置并重新求解。",
-            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB",
+            solverSettingsTitle = "求解器设置",
+            solverStartLabel = "起始街道",
+            startStreetPreflop = "翻前开始",
+            startStreetFlop = "翻牌开始",
+            startStreetTurn = "转牌开始",
+            startStreetRiver = "河牌",
+            tournamentPhaseLabel = "锦标赛阶段",
+            phaseNormal = "普通",
+            phaseBubble = "泡沫期",
+            phaseHardBubble = "严峻泡沫期",
+            usePreflopRangesLabel = "从翻前范围导入",
+            oopPositionLabel = "OOP 位置",
+            ipPositionLabel = "IP 位置",
+            oopStackLabel = "OOP 筹码 (BB)",
+            ipStackLabel = "IP 筹码 (BB)",
+            betPercentLabel = "下注大小 (%)",
+            sampledBoardNoteTemplate = "抽样补全公共牌：%s（重新运行将再次抽样）",
+            phaseBubbleNote = "泡沫期（ICM 近似）：已从范围中排除最弱的 15% 手牌。",
+            phaseHardBubbleNote = "严峻泡沫期（ICM 近似）：已排除最弱的 30%。",
+            solverErrorBoardNeedTemplate = "需要 %d 张公共牌。"
         )
 
         val JAPANESE = AppStrings(
@@ -1290,7 +1385,27 @@ data class AppStrings(
             riverSavedEmptyBody = "リバーソルバーを実行して結果を保存すると、ここから読み込めます。",
             riverDeleteContentDescription = "削除",
             riverSavedTapHint = "項目をタップすると設定を読み込んで再計算します。",
-            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB",
+            solverSettingsTitle = "ソルバー設定",
+            solverStartLabel = "開始ストリート",
+            startStreetPreflop = "プリフロップから",
+            startStreetFlop = "フロップから",
+            startStreetTurn = "ターンから",
+            startStreetRiver = "リバー",
+            tournamentPhaseLabel = "トーナメント段階",
+            phaseNormal = "通常",
+            phaseBubble = "バブル",
+            phaseHardBubble = "ハードバブル",
+            usePreflopRangesLabel = "プリフロップからレンジを取得",
+            oopPositionLabel = "OOPポジション",
+            ipPositionLabel = "IPポジション",
+            oopStackLabel = "OOPスタック (BB)",
+            ipStackLabel = "IPスタック (BB)",
+            betPercentLabel = "ベットサイズ (%)",
+            sampledBoardNoteTemplate = "サンプル補完ボード: %s（再実行で再サンプル）",
+            phaseBubbleNote = "バブル（ICM近似）: 最弱15%をレンジから除外して計算しました。",
+            phaseHardBubbleNote = "ハードバブル（ICM近似）: 最弱30%を除外しました。",
+            solverErrorBoardNeedTemplate = "ボード%d枚が必要です。"
         )
 
         val VIETNAMESE = AppStrings(
@@ -1522,7 +1637,27 @@ data class AppStrings(
             riverSavedEmptyBody = "Chạy River Solver và lưu kết quả để tải lại tại đây.",
             riverDeleteContentDescription = "Xóa",
             riverSavedTapHint = "Chạm vào mục để tải cài đặt và tính lại.",
-            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB"
+            riverSavedEvTemplate = "OOP EV %1\$s · IP EV %2\$s · Bet %3\$sBB",
+            solverSettingsTitle = "Thiết lập solver",
+            solverStartLabel = "Bắt đầu từ",
+            startStreetPreflop = "Preflop",
+            startStreetFlop = "Flop",
+            startStreetTurn = "Turn",
+            startStreetRiver = "River",
+            tournamentPhaseLabel = "Giai đoạn giải đấu",
+            phaseNormal = "Thường",
+            phaseBubble = "Bong bóng",
+            phaseHardBubble = "Hard bubble",
+            usePreflopRangesLabel = "Lấy range từ preflop",
+            oopPositionLabel = "Vị trí OOP",
+            ipPositionLabel = "Vị trí IP",
+            oopStackLabel = "Stack OOP (BB)",
+            ipStackLabel = "Stack IP (BB)",
+            betPercentLabel = "Kích thước bet (%)",
+            sampledBoardNoteTemplate = "Board bổ sung ngẫu nhiên: %s (chạy lại để lấy mẫu mới)",
+            phaseBubbleNote = "Bong bóng (xấp xỉ ICM): đã loại 15% tay yếu nhất khỏi range.",
+            phaseHardBubbleNote = "Hard bubble (xấp xỉ ICM): đã loại 30% tay yếu nhất.",
+            solverErrorBoardNeedTemplate = "Cần %d lá board."
         )
 
         fun forLanguage(language: AppLanguage): AppStrings = when (language) {

@@ -13,6 +13,14 @@ object GtoPreflopRepository {
     val SUPPORTED_STACKS = listOf(100, 50, 25)
     private val ranks = Rank.DESCENDING // A, K, Q, ..., 2
 
+    // 셀마다 새로 만들지 않는 상수 셋 (매트릭스 생성 시 수천 번 재사용)
+    private val PREMIUM_LABELS = setOf("AA", "KK", "QQ", "AKs", "AKo")
+    private val WHEEL_BLUFF_LABELS = setOf("A5s", "A4s", "A3s", "A2s")
+
+    // 동일 조건 매트릭스 재사용 캐시 (시나리오/포지션/상대/스택/언어 조합은 유한하다)
+    private val matrixCacheLock = Any()
+    private val matrixCache = mutableMapOf<String, List<HandCell>>()
+
     fun validVillainPositions(scenario: PreflopScenario, hero: Position): List<Position> {
         return when (scenario) {
             PreflopScenario.RFI -> emptyList()
@@ -44,6 +52,8 @@ object GtoPreflopRepository {
         language: AppLanguage = AppLanguage.KO
     ): List<HandCell> {
         val effectiveVillain = villain ?: getDefaultVillain(scenario, hero)
+        val cacheKey = "$scenario|$hero|${effectiveVillain?.name}|$stackBb|$language"
+        synchronized(matrixCacheLock) { matrixCache[cacheKey]?.let { return it } }
         val cells = ArrayList<HandCell>(169)
         for (row in 0 until 13) {
             for (col in 0 until 13) {
@@ -59,6 +69,10 @@ object GtoPreflopRepository {
                 val note = buildNote(scenario, hero, effectiveVillain, stackBb, label, type, freq, AppStrings.forLanguage(language))
                 cells.add(HandCell(row, col, label, high, low, type, freq, note))
             }
+        }
+        synchronized(matrixCacheLock) {
+            if (matrixCache.size >= 64) matrixCache.clear()
+            matrixCache[cacheKey] = cells
         }
         return cells
     }
@@ -464,8 +478,8 @@ object GtoPreflopRepository {
             else -> ""
         }
         val typeHint = when {
-            label in setOf("AA", "KK", "QQ", "AKs", "AKo") -> strings.notePremium
-            label in setOf("A5s", "A4s", "A3s", "A2s") -> strings.noteWheelBluff
+            label in PREMIUM_LABELS -> strings.notePremium
+            label in WHEEL_BLUFF_LABELS -> strings.noteWheelBluff
             type == HandType.PAIR -> strings.notePairSetMining
             type == HandType.SUITED -> strings.noteSuitedPlayability
             else -> strings.noteOffsuitTopPair

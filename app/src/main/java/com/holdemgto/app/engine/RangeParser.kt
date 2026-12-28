@@ -12,7 +12,25 @@ data class ParsedRange(
 
 object RangeParser {
 
+    // 동일 레인지 문자열+보드 제외 집합의 파싱 결과를 재사용한다 (스팟 변경 시 재실행이 잦다).
+    private const val MAX_CACHE_SIZE = 32
+    private val cacheLock = Any()
+    private val cache = LinkedHashMap<String, ParsedRange>(16, 0.75f, true)
+
     fun parse(input: String, excludedIds: Set<Int> = emptySet()): ParsedRange {
+        val key = input + "|" + excludedIds.sorted().joinToString(",")
+        synchronized(cacheLock) { cache[key]?.let { return it } }
+        val result = parseUncached(input, excludedIds)
+        synchronized(cacheLock) {
+            if (cache.size >= MAX_CACHE_SIZE) {
+                cache.remove(cache.entries.iterator().next().key)
+            }
+            cache[key] = result
+        }
+        return result
+    }
+
+    private fun parseUncached(input: String, excludedIds: Set<Int> = emptySet()): ParsedRange {
         val tokens = input.split(',', ' ', ';', '\n', '\t')
             .map { it.trim() }
             .filter { it.isNotEmpty() }

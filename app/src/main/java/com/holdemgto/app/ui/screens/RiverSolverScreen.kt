@@ -3,6 +3,8 @@ package com.holdemgto.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.holdemgto.app.data.AppStrings
 import com.holdemgto.app.data.SavedRiverSolver
+import com.holdemgto.app.data.SolverStartStreet
+import com.holdemgto.app.data.TournamentPhase
+import com.holdemgto.app.model.Position
 import com.holdemgto.app.ui.BoardPickerTarget
 import com.holdemgto.app.ui.RiverSolverUiState
 import com.holdemgto.app.ui.components.PlayingCardView
@@ -86,6 +91,14 @@ fun RiverSolverScreen(
     onBetFracSelect: (Double) -> Unit,
     onPlayerViewChange: (Boolean) -> Unit,
     onRunSolver: () -> Unit,
+    onStartStreetChange: (SolverStartStreet) -> Unit,
+    onPhaseChange: (TournamentPhase) -> Unit,
+    onUsePreflopRangesChange: (Boolean) -> Unit,
+    onOopPositionChange: (Position) -> Unit,
+    onIpPositionChange: (Position) -> Unit,
+    onOopStackChange: (String) -> Unit,
+    onIpStackChange: (String) -> Unit,
+    onBetPercentChange: (String) -> Unit,
     savedSolvers: List<SavedRiverSolver>,
     onSaveSolver: (String) -> Unit,
     onLoadSolver: (SavedRiverSolver) -> Unit,
@@ -114,6 +127,149 @@ fun RiverSolverScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(strings.riverTitle, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(strings.riverSubtitle, color = TextSecondary, fontSize = 11.sp)
+            }
+        }
+
+        // Solver settings: start street / tournament phase / preflop ranges / bet %
+        item("riverSettings") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = BgCard),
+                border = BorderStroke(1.dp, BorderSubtle),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.solverSettingsTitle, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings.solverStartLabel, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SolverStartStreet.entries.forEach { street ->
+                                FilterChip(
+                                    selected = state.startStreet == street,
+                                    onClick = { onStartStreetChange(street) },
+                                    label = { Text(strings.solverStartLabel(street), fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = AccentEmerald.copy(alpha = 0.22f),
+                                        selectedLabelColor = AccentEmerald,
+                                        containerColor = BgElevated,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings.tournamentPhaseLabel, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TournamentPhase.entries.forEach { phase ->
+                                FilterChip(
+                                    selected = state.phase == phase,
+                                    onClick = { onPhaseChange(phase) },
+                                    label = { Text(strings.tournamentPhaseLabel(phase), fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ActionRaise.copy(alpha = 0.22f),
+                                        selectedLabelColor = ActionRaise,
+                                        containerColor = BgElevated,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.startStreet == SolverStartStreet.PREFLOP) {
+                        FilterChip(
+                            selected = state.usePreflopRanges,
+                            onClick = { onUsePreflopRangesChange(!state.usePreflopRanges) },
+                            label = { Text("🎲 ${strings.usePreflopRangesLabel}", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentGold.copy(alpha = 0.22f),
+                                selectedLabelColor = AccentGold,
+                                containerColor = BgElevated,
+                                labelColor = TextSecondary
+                            )
+                        )
+                        if (state.usePreflopRanges) {
+                            SolverPositionRow(
+                                label = strings.oopPositionLabel,
+                                selected = state.oopPosition,
+                                onSelect = onOopPositionChange
+                            )
+                            SolverPositionRow(
+                                label = strings.ipPositionLabel,
+                                selected = state.ipPosition,
+                                onSelect = onIpPositionChange
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = state.oopStackText,
+                                    onValueChange = onOopStackChange,
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text(strings.oopStackLabel, fontSize = 11.sp, color = AccentEmerald) },
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = BgElevated,
+                                        unfocusedContainerColor = BgElevated,
+                                        focusedBorderColor = AccentEmerald,
+                                        unfocusedBorderColor = BorderSubtle,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                        cursorColor = AccentEmerald
+                                    )
+                                )
+                                OutlinedTextField(
+                                    value = state.ipStackText,
+                                    onValueChange = onIpStackChange,
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text(strings.ipStackLabel, fontSize = 11.sp, color = AccentGold) },
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = BgElevated,
+                                        unfocusedContainerColor = BgElevated,
+                                        focusedBorderColor = AccentGold,
+                                        unfocusedBorderColor = BorderSubtle,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                        cursorColor = AccentGold
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = state.betFracText,
+                            onValueChange = onBetPercentChange,
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text(strings.betPercentLabel, fontSize = 11.sp, color = TextSecondary) },
+                            suffix = { Text("%", color = TextSecondary, fontSize = 12.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = BgElevated,
+                                unfocusedContainerColor = BgElevated,
+                                focusedBorderColor = AccentEmerald,
+                                unfocusedBorderColor = BorderSubtle,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                cursorColor = AccentEmerald
+                            )
+                        )
+                        Text("1~300%", color = TextMuted, fontSize = 11.sp)
+                    }
+                }
             }
         }
 
@@ -152,6 +308,18 @@ fun RiverSolverScreen(
                             onClick = { onOpenBoardPicker(targets[i]) }
                         )
                     }
+                }
+                val sampledExtras = state.completedBoardCards.drop(state.boardCards.size)
+                if (sampledExtras.isNotEmpty() && state.startStreet != SolverStartStreet.RIVER) {
+                    Text(
+                        String.format(
+                            strings.sampledBoardNoteTemplate,
+                            sampledExtras.joinToString(" ") { it.display }
+                        ),
+                        color = AccentGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -324,6 +492,14 @@ fun RiverSolverScreen(
                             fontSize = 11.sp
                         )
                     }
+                    if (state.phase != TournamentPhase.NORMAL) {
+                        Text(
+                            if (state.phase == TournamentPhase.BUBBLE) strings.phaseBubbleNote else strings.phaseHardBubbleNote,
+                            color = AccentGold,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -450,6 +626,32 @@ fun RiverSolverScreen(
             onDelete = onDeleteSolver,
             onDismiss = { showSavedDialog = false }
         )
+    }
+}
+
+@Composable
+private fun SolverPositionRow(label: String, selected: Position, onSelect: (Position) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(8.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Position.entries.forEach { pos ->
+                FilterChip(
+                    selected = selected == pos,
+                    onClick = { onSelect(pos) },
+                    label = { Text(pos.shortName, fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentGold.copy(alpha = 0.22f),
+                        selectedLabelColor = AccentGold,
+                        containerColor = BgElevated,
+                        labelColor = TextSecondary
+                    )
+                )
+            }
+        }
     }
 }
 

@@ -1415,9 +1415,46 @@ object GlossaryRepository {
         return if (favoritesOnly) base.filter { it.id in favoriteIds } else base
     }
 
+    /**
+     * 검색 인덱스: 항목별 정규화 텍스트와 초성 텍스트를 한 번만 만들어 캐싱한다.
+     * 키 입력마다 전 항목의 본문을 다시 정규화하던 비용을 제거했다.
+     */
+    private data class SearchIndexEntry(val normalizedText: String, val choseongText: String)
+
+    private val searchIndex: Map<String, SearchIndexEntry> by lazy {
+        GlossaryData.entries.associate { entry ->
+            val fields = listOf(
+                entry.term,
+                entry.abbreviation,
+                entry.koreanName,
+                entry.shortDefinition,
+                entry.detail,
+                entry.example,
+                entry.category.label
+            ) + entry.aliases + entry.translations.values.flatMap {
+                listOf(it.name, it.shortDefinition, it.detail, it.example)
+            }
+            val choseongFields = listOf(entry.term, entry.koreanName, entry.abbreviation) + entry.aliases
+            entry.id to SearchIndexEntry(
+                normalizedText = fields.joinToString("") { normalize(it) },
+                choseongText = choseongFields.joinToString("") { normalize(toChoseong(it)) }
+            )
+        }
+    }
+
     internal fun matchesToken(entry: GlossaryEntry, rawToken: String): Boolean {
         val token = normalize(rawToken)
         if (token.isEmpty()) return true
+        val index = searchIndex[entry.id]
+        if (index != null) {
+            if (index.normalizedText.contains(token)) return true
+            // 초성(자음)만 입력한 경우: 한글 명칭/용어의 초성 스트링과 비교
+            if (token.all { it in CHOSEONG_SET }) {
+                return index.choseongText.contains(token)
+            }
+            return false
+        }
+        // 인덱스에 없는 항목(테스트용 가짜 항목 등)은 기존 방식대로 직접 비교한다.
         val haystacks = listOf(
             entry.term,
             entry.abbreviation,
@@ -1429,11 +1466,7 @@ object GlossaryRepository {
         ) + entry.aliases + entry.translations.values.flatMap {
             listOf(it.name, it.shortDefinition, it.detail, it.example)
         }
-
         if (haystacks.any { normalize(it).contains(token) }) return true
-
-        // 초성(자음)만 입력한 경우: 한글 명칭/용어의 초성 스트링과 비교
-        // ("팟 오즈"처럼 이름에 공백이 있어도 매치되도록 공백을 제거한 뒤 비교한다)
         if (token.all { it in CHOSEONG_SET }) {
             val targets = listOf(entry.term, entry.koreanName, entry.abbreviation) + entry.aliases
             return targets.any { normalize(toChoseong(it)).contains(token) }

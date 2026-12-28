@@ -20,7 +20,16 @@ data class SavedRiverSolver(
     val betSize: Double,
     val oopRangeEv: Double,
     val ipRangeEv: Double,
-    val elapsedMs: Double
+    val elapsedMs: Double,
+    // rev5: 솔버 설정 확장 필드 (구 저장본 디코드 시 기본값)
+    val startStreet: SolverStartStreet = SolverStartStreet.RIVER,
+    val phase: TournamentPhase = TournamentPhase.NORMAL,
+    val usePreflopRanges: Boolean = false,
+    val oopPositionName: String = "BB",
+    val ipPositionName: String = "BTN",
+    val oopStackText: String = "100",
+    val ipStackText: String = "100",
+    val betFracText: String = "75"
 ) {
     /** 목록 표시용 기본 이름: "Ks Qd 7c 4h 2s · Pot 18BB" */
     val boardLabel: String get() = boardCodes.joinToString(" ")
@@ -57,7 +66,15 @@ object SavedRiverSolvers {
             s.betSize.toString(),
             s.oopRangeEv.toString(),
             s.ipRangeEv.toString(),
-            s.elapsedMs.toString()
+            s.elapsedMs.toString(),
+            s.startStreet.name,
+            s.phase.name,
+            if (s.usePreflopRanges) "1" else "0",
+            s.oopPositionName,
+            s.ipPositionName,
+            s.oopStackText,
+            s.ipStackText,
+            s.betFracText
         )
         return fields.joinToString(FIELD_SEP) { escape(it) }
     }
@@ -78,7 +95,16 @@ object SavedRiverSolvers {
             betSize = f[9].toDoubleOrNull() ?: 0.0,
             oopRangeEv = f[10].toDoubleOrNull() ?: 0.0,
             ipRangeEv = f[11].toDoubleOrNull() ?: 0.0,
-            elapsedMs = f[12].toDoubleOrNull() ?: 0.0
+            elapsedMs = f[12].toDoubleOrNull() ?: 0.0,
+            // 구 포맷(13필드) 호환: 없으면 기본값
+            startStreet = f.getOrNull(13)?.let { runCatching { SolverStartStreet.valueOf(it.trim()) }.getOrNull() } ?: SolverStartStreet.RIVER,
+            phase = f.getOrNull(14)?.let { runCatching { TournamentPhase.valueOf(it.trim()) }.getOrNull() } ?: TournamentPhase.NORMAL,
+            usePreflopRanges = f.getOrNull(15) == "1",
+            oopPositionName = f.getOrNull(16)?.takeIf { it.isNotBlank() } ?: "BB",
+            ipPositionName = f.getOrNull(17)?.takeIf { it.isNotBlank() } ?: "BTN",
+            oopStackText = f.getOrNull(18)?.takeIf { it.isNotBlank() } ?: "100",
+            ipStackText = f.getOrNull(19)?.takeIf { it.isNotBlank() } ?: "100",
+            betFracText = f.getOrNull(20)?.takeIf { it.isNotBlank() } ?: "75"
         )
     }
 

@@ -2,7 +2,7 @@
 chcp 65001 > nul
 title Holdem GTO - Play Store AAB & APK 빌드
 echo ===================================================
-echo   Holdem GTO v2.2.0 - Play Store AAB 및 APK 빌드
+echo   Holdem GTO v2.3.0 - Play Store AAB 및 APK 빌드
 echo ===================================================
 echo.
 
@@ -37,11 +37,11 @@ if not exist "D:\HoldemGTO\dist" mkdir "D:\HoldemGTO\dist"
 if not exist "D:\HoldemGTO\playstore" mkdir "D:\HoldemGTO\playstore"
 del /Q "D:\HoldemGTO\dist\*.apk" 2>nul
 del /Q "D:\HoldemGTO\playstore\*.aab" 2>nul
-copy /Y "app\build\outputs\apk\release\app-release.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.2.0-release.apk" > nul
-copy /Y "app\build\outputs\apk\debug\app-debug.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.2.0-debug.apk" > nul
-copy /Y "app\build\outputs\bundle\release\app-release.aab" "D:\HoldemGTO\playstore\HoldemGTO-v2.2.0-playstore.aab" > nul
+copy /Y "app\build\outputs\apk\release\app-release.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.3.0-release.apk" > nul
+copy /Y "app\build\outputs\apk\debug\app-debug.apk" "D:\HoldemGTO\dist\HoldemGTO-v2.3.0-debug.apk" > nul
+copy /Y "app\build\outputs\bundle\release\app-release.aab" "D:\HoldemGTO\playstore\HoldemGTO-v2.3.0-playstore.aab" > nul
 
 echo [4/4] 완료!
-dir "D:\HoldemGTO\playstore\HoldemGTO-v2.2.0-playstore.aab"
+dir "D:\HoldemGTO\playstore\HoldemGTO-v2.3.0-playstore.aab"
 dir "D:\HoldemGTO\dist\*.apk"
 pause

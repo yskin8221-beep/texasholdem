@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -374,6 +375,8 @@ private fun RangeMatrixCanvas(
     onCellClick: (HandCell) -> Unit
 ) {
     val textMeasurer = rememberTextMeasurer()
+    // 셀 라벨 측정 결과 캐시 (라벨+스타일 조합은 최대 169*2가지, 선택 변경 시 재측정 방지)
+    val layoutCache = remember { mutableMapOf<String, TextLayoutResult>() }
     val whiteLabelStyle = remember {
         TextStyle(color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
     }
@@ -454,7 +457,9 @@ private fun RangeMatrixCanvas(
                         style = Stroke(width = (if (isSelected || isHighlighted) 1.5.dp else 0.5.dp).toPx())
                     )
                     val style = if (cell.freq.vpip >= 0.20f) whiteLabelStyle else secondaryLabelStyle
-                    val layout = textMeasurer.measure(cell.label, style)
+                    val layout = layoutCache.getOrPut(cell.label + if (cell.freq.vpip >= 0.20f) "W" else "S") {
+                        textMeasurer.measure(cell.label, style)
+                    }
                     drawText(
                         textLayoutResult = layout,
                         topLeft = Offset(

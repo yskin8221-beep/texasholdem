@@ -9,6 +9,9 @@ import android.content.Context
 import com.holdemgto.app.data.GtoPreflopRepository
 import com.holdemgto.app.data.SavedRiverSolver
 import com.holdemgto.app.data.SavedRiverSolvers
+import com.holdemgto.app.data.SolverCombos
+import com.holdemgto.app.data.SolverStartStreet
+import com.holdemgto.app.data.TournamentPhase
 import com.holdemgto.app.data.db.HoldemDatabase
 import com.holdemgto.app.data.db.PreflopSpotEntity
 import com.holdemgto.app.engine.GradeResult
@@ -80,6 +83,15 @@ data class RiverSolverUiState(
     val potText: String = "18",
     val stackText: String = "50",
     val betFrac: Double = 0.75,
+    val betFracText: String = "75",
+    val startStreet: SolverStartStreet = SolverStartStreet.RIVER,
+    val phase: TournamentPhase = TournamentPhase.NORMAL,
+    val usePreflopRanges: Boolean = false,
+    val oopPosition: Position = Position.BB,
+    val ipPosition: Position = Position.BTN,
+    val oopStackText: String = "100",
+    val ipStackText: String = "100",
+    val completedBoardCards: List<Card> = emptyList(),
     val isSolving: Boolean = false,
     val showIpTab: Boolean = false,
     val solverOutput: RiverSolverOutput? = null,
@@ -153,7 +165,15 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
             betSize = out.betSize,
             oopRangeEv = out.oopRangeEv,
             ipRangeEv = out.ipRangeEv,
-            elapsedMs = out.elapsedMs
+            elapsedMs = out.elapsedMs,
+            startStreet = st.startStreet,
+            phase = st.phase,
+            usePreflopRanges = st.usePreflopRanges,
+            oopPositionName = st.oopPosition.name,
+            ipPositionName = st.ipPosition.name,
+            oopStackText = st.oopStackText,
+            ipStackText = st.ipStackText,
+            betFracText = st.betFracText
         )
         val next = listOf(saved) + _savedSolvers.value
         _savedSolvers.value = next
@@ -170,7 +190,6 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
     /** 저장된 솔버의 설정을 복원하고 다시 계산한다. */
     fun loadSavedRiverSolver(saved: SavedRiverSolver) {
         val board = saved.boardCodes.mapNotNull { runCatching { Card.parse(it) }.getOrNull() }
-        if (board.size != 5) return
         _riverState.update {
             it.copy(
                 boardCards = board,
@@ -179,6 +198,15 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
                 potText = saved.potText,
                 stackText = saved.stackText,
                 betFrac = saved.betFrac,
+                betFracText = saved.betFracText,
+                startStreet = saved.startStreet,
+                phase = saved.phase,
+                usePreflopRanges = saved.usePreflopRanges,
+                oopPosition = Position.entries.firstOrNull { p -> p.name == saved.oopPositionName } ?: Position.BB,
+                ipPosition = Position.entries.firstOrNull { p -> p.name == saved.ipPositionName } ?: Position.BTN,
+                oopStackText = saved.oopStackText,
+                ipStackText = saved.ipStackText,
+                completedBoardCards = emptyList(),
                 solverOutput = null,
                 errorMessage = null
             )
@@ -568,8 +596,45 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectRiverBetFrac(frac: Double) {
-        _riverState.update { it.copy(betFrac = frac) }
+        _riverState.update { it.copy(betFrac = frac, betFracText = (frac * 100).toInt().toString()) }
         runRiverSolver()
+    }
+
+    /** 벳 크기 % 직접 입력 (1~300%로 캡: 오버벳까지 허용). */
+    fun updateRiverBetPercent(text: String) {
+        val digits = text.filter { it.isDigit() }.take(3)
+        val pct = digits.toIntOrNull() ?: 75
+        _riverState.update {
+            it.copy(betFracText = digits, betFrac = (pct / 100.0).coerceIn(0.01, 3.0))
+        }
+    }
+
+    fun setSolverStartStreet(street: SolverStartStreet) {
+        _riverState.update { it.copy(startStreet = street, completedBoardCards = emptyList()) }
+    }
+
+    fun setTournamentPhase(phase: TournamentPhase) {
+        _riverState.update { it.copy(phase = phase) }
+    }
+
+    fun setUsePreflopRanges(use: Boolean) {
+        _riverState.update { it.copy(usePreflopRanges = use) }
+    }
+
+    fun setOopPosition(position: Position) {
+        _riverState.update { it.copy(oopPosition = position) }
+    }
+
+    fun setIpPosition(position: Position) {
+        _riverState.update { it.copy(ipPosition = position) }
+    }
+
+    fun updateOopStackText(text: String) {
+        _riverState.update { it.copy(oopStackText = text.filter { it.isDigit() }.take(4)) }
+    }
+
+    fun updateIpStackText(text: String) {
+        _riverState.update { it.copy(ipStackText = text.filter { it.isDigit() }.take(4)) }
     }
 
     fun setRiverViewPlayer(showIp: Boolean) {
@@ -577,37 +642,95 @@ class HoldemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun randomizeRiverBoard() {
-        val board = Card.FULL_DECK.shuffled().take(5)
-        _riverState.update { it.copy(boardCards = board) }
+        // 프리플랍 시작에서는 보드를 비우고 완성 샘플링에 맡긴다.
+        if (_riverState.value.startStreet == SolverStartStreet.PREFLOP) {
+            _riverState.update { it.copy(boardCards = emptyList()) }
+        } else {
+            val board = Card.FULL_DECK.shuffled().take(5)
+            _riverState.update { it.copy(boardCards = board) }
+        }
         runRiverSolver()
     }
 
     fun runRiverSolver() {
         val st = _riverState.value
-        if (st.boardCards.size != 5) {
-            _riverState.update { it.copy(errorMessage = strings().riverErrorBoardFive) }
+        val required = when (st.startStreet) {
+            SolverStartStreet.PREFLOP -> 0
+            SolverStartStreet.FLOP -> 3
+            SolverStartStreet.TURN -> 4
+            SolverStartStreet.RIVER -> 5
+        }
+        if (st.boardCards.size < required) {
+            _riverState.update {
+                it.copy(errorMessage = String.format(strings().solverErrorBoardNeedTemplate, required))
+            }
             return
         }
+        // 프리플랍/플랍/턴 시작이면 남은 보드를 무작위로 완성해 리버까지 진행한다.
+        val usedIds = st.boardCards.map { it.id }.toSet()
+        val completion = if (st.boardCards.size < 5) {
+            Card.FULL_DECK.filter { it.id !in usedIds }.shuffled().take(5 - st.boardCards.size)
+        } else {
+            emptyList()
+        }
+        val boardForSolve = st.boardCards + completion
+
+        // BB 캡은 사실상 무제한(1~10000)으로 두고 편집을 그대로 반영한다.
         val pot = st.potText.toDoubleOrNull()?.coerceIn(1.0, 10000.0) ?: 18.0
         val stack = st.stackText.toDoubleOrNull()?.coerceIn(1.0, 10000.0) ?: 50.0
-        val boardMask = st.boardCards.map { it.id }.toSet()
 
-        val oopParsed = RangeParser.parse(st.oopRangeText, boardMask)
-        val ipParsed = RangeParser.parse(st.ipRangeText, boardMask)
+        // 프리플랍부터: 포지션 기반 GTO 레인지를 도출해 텍스트를 채운 뒤 계산한다.
+        var oopRangeText = st.oopRangeText
+        var ipRangeText = st.ipRangeText
+        if (st.startStreet == SolverStartStreet.PREFLOP && st.usePreflopRanges) {
+            val oopStack = st.oopStackText.toIntOrNull() ?: 100
+            val ipStack = st.ipStackText.toIntOrNull() ?: 100
+            val effStack = minOf(oopStack, ipStack).coerceIn(5, 500)
+            fun derive(scenario: PreflopScenario, hero: Position, villain: Position?): String =
+                GtoPreflopRepository.getMatrix(scenario, hero, villain, effStack, currentLanguage)
+                    .filter { it.freq.vpip >= 0.5f }
+                    .joinToString(", ") { it.label }
+            // OOP는 수비자, IP는 오픈한 쪽으로 본다.
+            oopRangeText = derive(PreflopScenario.VS_RFI, st.oopPosition, st.ipPosition)
+            ipRangeText = derive(PreflopScenario.RFI, st.ipPosition, null)
+        }
+
+        val boardMask = boardForSolve.map { it.id }.toSet()
+        val oopParsed = RangeParser.parse(oopRangeText, boardMask)
+        val ipParsed = RangeParser.parse(ipRangeText, boardMask)
 
         if (oopParsed.combos.isEmpty() || ipParsed.combos.isEmpty()) {
-            _riverState.update { it.copy(errorMessage = strings().riverErrorRangeEmpty) }
+            _riverState.update {
+                it.copy(
+                    errorMessage = strings().riverErrorRangeEmpty,
+                    oopRangeText = oopRangeText,
+                    ipRangeText = ipRangeText,
+                    completedBoardCards = boardForSolve
+                )
+            }
             return
         }
 
+        // 버블/하드버블 ICM 근사 필터
+        val oopCombos = SolverCombos.filterByPhase(oopParsed.combos, boardForSolve, st.phase).take(120)
+        val ipCombos = SolverCombos.filterByPhase(ipParsed.combos, boardForSolve, st.phase).take(120)
+
         riverSolverStarted = true
-        _riverState.update { it.copy(isSolving = true, errorMessage = null) }
+        _riverState.update {
+            it.copy(
+                isSolving = true,
+                errorMessage = null,
+                oopRangeText = oopRangeText,
+                ipRangeText = ipRangeText,
+                completedBoardCards = boardForSolve
+            )
+        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.Default) {
                 HoldemNativeBridge.solveRiverCfr(
-                    board = st.boardCards,
-                    oopCombos = oopParsed.combos.take(120),
-                    ipCombos = ipParsed.combos.take(120),
+                    board = boardForSolve,
+                    oopCombos = oopCombos,
+                    ipCombos = ipCombos,
                     potSize = pot,
                     effectiveStack = stack,
                     betFraction = st.betFrac,

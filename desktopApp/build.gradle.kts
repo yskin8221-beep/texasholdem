@@ -51,6 +51,7 @@ sourceSets {
                 "com/holdemgto/app/data/GlossaryTranslationsPt.kt",
                 "com/holdemgto/app/data/GlossaryTranslationsFr.kt",
                 "com/holdemgto/app/data/GtoPreflopRepository.kt",
+                "com/holdemgto/app/data/SolverOptions.kt",
                 "com/holdemgto/app/engine/PokerEvaluator.kt",
                 "com/holdemgto/app/engine/RangeParser.kt",
                 "com/holdemgto/app/engine/MonteCarloSimulator.kt",
